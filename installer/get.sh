@@ -12,12 +12,12 @@
 # ORCASTRA_INSTALLER_PYZ=/path/to/orcastra-mini-install.pyz.
 set -euo pipefail
 
-PYZ_URL="${ORCASTRA_INSTALLER_URL:-https://github.com/sctsivali/orcastra-docs/releases/download/installer-v1.0.0/orcastra-mini-install.pyz}"
+PYZ_URL="${ORCASTRA_INSTALLER_URL:-https://github.com/sctsivali/orcastra-docs/releases/download/installer-v1.0.1/orcastra-mini-install.pyz}"
 SHA_URL="${ORCASTRA_INSTALLER_SHA_URL:-${PYZ_URL}.sha256}"
 LOCAL_PYZ="${ORCASTRA_INSTALLER_PYZ:-}"   # skip download, use this local zipapp
 # Expected digest of the default PYZ_URL, pinned here so a tampered release asset is caught
 # even when its .sha256 neighbour was replaced too. Empty when PYZ_URL is overridden.
-PINNED_SHA256="c4f574f8c9e656edbc5f80c3cf7caab70a2726ab64083e316bae14c4f0703839"
+PINNED_SHA256="89866fc56f34fea012abbdbf98957f65ebf3771979ba2c082cbc1104f9426c61"
 if [ -n "${ORCASTRA_INSTALLER_URL:-}" ]; then PINNED_SHA256=""; fi   # an override is checked against its .sha256
 
 say() { printf '  %s\n' "$*"; }
