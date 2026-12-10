@@ -1,4 +1,5 @@
 """Phase 12 - verify the deployment end to end (non-destructive)."""
+import ipaddress
 from urllib.parse import urljoin, urlsplit
 
 from ..dockerutil import compose_ps, service_state, edge_get, wait_for
@@ -7,6 +8,10 @@ from orcastra_core.errors import VerifyError
 TITLE = "Verify deployment"
 
 _SERVICES = ["postgres", "redis", "vault", "backend", "frontend", "nginx"]
+
+# Mini releases whose frontend sends a signed-out visitor on a loopback address (an SSH tunnel)
+# to plain http://, which nginx answers 400 on the TLS port. Later releases keep the scheme.
+_LOOPBACK_HTTP_RELEASES = ("1.0.0",)
 
 
 def _all_healthy(ctx):
@@ -43,9 +48,16 @@ def run(ctx):
         if not ok:
             problems.append(f"{svc} ({state}/{health})")
 
-    for ok, what, got in _edge_checks(ctx, get=edge_get):
-        ctx.log.detail(f"  {'✓' if ok else '✗'} {what}: {got}")
-        if not ok:
+    known = []
+    for state, what, got in _edge_checks(ctx, get=edge_get):
+        if state == "known":
+            issue = _loopback_http_issue(ctx)
+            ctx.log.warn(f"{what}: {got}")
+            ctx.log.warn(issue)
+            known.append(issue)
+            continue
+        ctx.log.detail(f"  {'✓' if state == 'ok' else '✗'} {what}: {got}")
+        if state == "fail":
             problems.append(f"{what}: {got}")
 
     if not _san_coherent(ctx):
@@ -56,7 +68,10 @@ def run(ctx):
                           remediation="Inspect: docker compose -p %s logs ; "
                                       "re-run with --repair." % ctx.project)
 
-    ctx.log.ok("All services healthy; HTTPS sign-in served; cert SAN coherent.")
+    # The summary repeats a known issue; a later clean run clears it.
+    ctx.state.set_artifact("verify_known_issues", known)
+    ctx.log.ok("All services healthy; HTTPS sign-in served; cert SAN coherent."
+               + (f" {len(known)} known issue, shown above." if known else ""))
     ctx.log.info("Final manual check: sign in and open Administration -> Audit Log -> "
                  "Verify Integrity (expect an intact chain).")
 
@@ -64,7 +79,8 @@ def run(ctx):
 def _edge_checks(ctx, get):
     """What a browser opening the dashboard address gets while signed out, asked of this host's
     own nginx with that address as the Host header: the sign-in page, the certificate status call
-    the page makes, and the redirect from any other page. Returns (ok, what, got) per check.
+    the page makes, and the redirect from any other page. Returns (state, what, got) per check,
+    state "ok", "fail", or "known" for a defect of the deployed release that has a workaround.
 
     important: the redirect is read, never followed. Followed, a signed-out page sent to
     http://localhost:6969 (the SSH-tunnel defect) ends in nginx's 400 for plain HTTP on the TLS
@@ -75,33 +91,78 @@ def _edge_checks(ctx, get):
     host = urlsplit(base).netloc
     page = get(edge + "/auth/signin", host=host, timeout=8)
     if page is None:
-        return [(False, f"HTTPS edge {edge}", "no answer")]
+        return [("fail", f"HTTPS edge {edge}", "no answer")]
     status = get(edge + "/api/v1/auth/cert-status", host=host, timeout=8)
     root = get(edge + "/", host=host, timeout=8)
-    redirected, landing = _signin_redirect(base, root)
+    target, landing = _redirect_target(base, root)
+    if target and _is_signin(base, target):
+        redirect = ("ok", landing)
+    elif target and _is_loopback_http(ctx, base, target):
+        redirect = ("known", landing)
+    else:
+        redirect = ("fail", f"{landing}, expected a redirect to {signin}")
     return [
-        (page.status == 200 and page.content_type.startswith("text/html"),
+        (_state(page.status == 200 and page.content_type.startswith("text/html")),
          f"sign-in page {signin}", f"HTTP {page.status} {page.content_type or 'no content type'}"),
-        (status is not None and status.status == 200,
+        (_state(status is not None and status.status == 200),
          "certificate status call", f"HTTP {status.status}" if status else "no answer"),
-        (redirected, f"signed-out visit to {base}/",
-         landing if redirected else f"{landing}, expected a redirect to {signin}"),
+        (redirect[0], f"signed-out visit to {base}/", redirect[1]),
     ]
 
 
-def _signin_redirect(base, root):
-    """(True, where) when `root` redirects to the sign-in page on `base`'s own origin."""
+def _state(ok):
+    return "ok" if ok else "fail"
+
+
+def _redirect_target(base, root):
+    """(absolute target, how to describe it) of a redirect; target is None when there is none."""
     if root is None:
-        return False, "no answer"
+        return None, "no answer"
     if not (300 <= root.status < 400 and root.location):
-        return False, f"HTTP {root.status}"
+        return None, f"HTTP {root.status}"
     try:
         target = urljoin(base + "/", root.location)
-        path = urlsplit(target).path
     except ValueError:
-        return False, f"sent to {root.location!r}"
+        return None, f"sent to {root.location!r}"
+    return target, f"sent to {target}"
+
+
+def _is_signin(base, target):
+    """`target` is the sign-in page on `base`'s own scheme, host and port."""
     want = _origin(base)
-    return want is not None and _origin(target) == want and path == "/auth/signin", f"sent to {target}"
+    return want is not None and _origin(target) == want and _path(target) == "/auth/signin"
+
+
+def _is_loopback_http(ctx, base, target):
+    """The Mini 1.0.0 tunnel defect exactly: the sign-in page on the same loopback host and port,
+    over http instead of https, from a release known to do it."""
+    want, got = _origin(base), _origin(target)
+    return (ctx.cfg.get("image_tag") in _LOOPBACK_HTTP_RELEASES
+            and want is not None and want[0] == "https" and _is_loopback(want[1])
+            and got == ("http",) + want[1:] and _path(target) == "/auth/signin")
+
+
+def _loopback_http_issue(ctx):
+    signin = ctx.base_url.rstrip("/") + "/auth/signin"
+    return (f"Known issue in Mini {ctx.cfg.get('image_tag')}: over an SSH tunnel, a signed-out page "
+            f"(a deep link or an expired session) is sent to plain http://, which nginx answers with "
+            f"400. Open {signin} and choose Sign In with Certificate. A later Mini release fixes this.")
+
+
+def _is_loopback(host):
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _path(url):
+    try:
+        return urlsplit(url).path
+    except ValueError:
+        return None
 
 
 def _origin(url):

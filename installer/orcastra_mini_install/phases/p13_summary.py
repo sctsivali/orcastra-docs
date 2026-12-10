@@ -37,6 +37,10 @@ def run(ctx):
               f"{ctx.flags.unseal_threshold})")
     print()
 
+    for issue in ctx.state.artifact("verify_known_issues") or []:
+        log.warn(issue)
+        print()
+
     print("  Next steps:")
     if not ctx.state.artifact("bootstrap_closed"):
         print("    1) Enroll the first admin (bootstrap-admin.sh on your workstation), then")
