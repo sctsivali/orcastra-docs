@@ -49,6 +49,22 @@ database, the deployment files and the data volumes first, and restores them if 
 - An Administrator sees every cluster's instances (RC1 showed an Administrator without
   organization memberships none).
 
+### Known issue {#known-issues}
+
+- Over an SSH tunnel (`--tunnel`, `https://localhost:<port>`), a signed-out page, such as a deep
+  link or the page after a session expires, is sent to plain `http://localhost:<port>`, which
+  nginx answers with 400. Open `https://localhost:<port>/auth/signin` and choose **Sign In with
+  Certificate**. Access by the host's address or name is not affected. A later Mini release fixes
+  this.
+
+### Installer 1.0.1 {#installer-1-0-1}
+
+Released 2026-12-10. It still installs Mini 1.0.0. The final check now asks nginx, as the
+dashboard address, for the sign-in page, its certificate status call and the redirect from a
+signed-out page, which must stay on the same HTTPS address. The earlier check accepted any answer
+below 500, including the 400 above. Over an SSH tunnel the installer reports the known issue and
+finishes. A re-run without `--convenience` reports the Vault mode the install chose.
+
 ## 1.0.0-RC1 {#1-0-0-rc1}
 
 Released 2026-06-20. The first release candidate: TLS client-certificate sign-in, a local identity
