@@ -238,6 +238,40 @@ class VerifyPhase(unittest.TestCase):
         self.assertEqual(ctx.state.artifact("verify_known_issues"), [])
 
 
+class SummaryVaultMode(unittest.TestCase):
+    """A re-run (--from verify, --repair) without --convenience still reports the Vault mode the
+    install chose: the keys file exists only in convenience mode."""
+
+    def _summary(self, convenience, keys_on_disk):
+        import tempfile
+        ctx = _ctx()
+        ctx.log.banner = ctx.log.info
+        ctx.flags = SimpleNamespace(convenience=convenience, unseal_threshold=3)
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(tmp))
+        for name in ("install_dir", "env_path", "compose_path", "admin_p12_path", "bootstrap_helper_path",
+                     "vault_keys_path", "bootstrap_close_path"):
+            setattr(ctx, name, os.path.join(tmp, name))
+        if keys_on_disk:
+            open(ctx.vault_keys_path, "w").close()
+        ctx.cfg["base_url"] = "https://10.0.0.5:6969"
+        ctx.log.log_file = os.path.join(tmp, "install.log")
+        with mock.patch("builtins.print"):
+            p13_summary.run(ctx)
+        return " ".join(msg for level, msg in ctx.log.lines if level == "warn")
+
+    def test_a_rerun_without_the_flag_still_reports_convenience_mode(self):
+        warned = self._summary(convenience=False, keys_on_disk=True)
+        self.assertIn("CONVENIENCE", warned)
+        self.assertNotIn("NOT stored", warned)
+
+    def test_guided_mode_is_reported_when_no_keys_are_on_disk(self):
+        self.assertIn("NOT stored", self._summary(convenience=False, keys_on_disk=False))
+
+    def test_convenience_mode_is_reported_on_the_install_run(self):
+        self.assertIn("CONVENIENCE", self._summary(convenience=True, keys_on_disk=True))
+
+
 class _Handler(BaseHTTPRequestHandler):
     def do_GET(self):  # noqa: N802 (http.server API)
         self.server.seen.append((self.path, self.headers.get("Host")))

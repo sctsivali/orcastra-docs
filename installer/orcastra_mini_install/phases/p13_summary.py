@@ -25,7 +25,9 @@ def run(ctx):
         print(f"    vault-init.json (KEYS): {ctx.vault_keys_path}  (0600 - protect this)")
     print()
 
-    if ctx.flags.convenience:
+    # Only convenience mode writes the keys file, so a re-run without the flag (--from, --repair)
+    # still reports the mode the install chose.
+    if ctx.flags.convenience or os.path.exists(ctx.vault_keys_path):
         log.warn("CONVENIENCE Vault mode: unseal keys are on disk. Back them up offline and "
                  "consider switching to manual unseal once set up.")
     else:
