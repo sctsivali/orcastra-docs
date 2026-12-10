@@ -156,5 +156,5 @@ The full deployment is documented under [Getting Started](../getting-started/ind
 |---|---|
 | Container images | `svlct/orcastra-dashboard-mini` (tags `backend-1.0.0`, `frontend-1.0.0`) |
 | Release | Mini 1.0.0, built on CMP 1.0.2 |
-| Installer | `installer-v1.0.0` (see [Automated Install](automated-install.md)) |
+| Installer | `installer-v1.0.1`, which installs Mini 1.0.0 (see [Automated Install](automated-install.md)) |
 | Deployment | The [Automated Install](automated-install.md), or pull the images and run the Compose file from the [Quick Start](quick-start.md) |

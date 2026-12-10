@@ -30,7 +30,7 @@ The upgrade runs on the Mini host as root, against the deployment the installer 
 curl -fsSL https://raw.githubusercontent.com/sctsivali/orcastra-docs/main/installer/get.sh | bash -s -- --upgrade
 ```
 
-The installer upgrades to its own release (1.0.0); `--version-tag` names another one. A target
+The installer upgrades to the Mini release it installs (1.0.0); `--version-tag` names another one. A target
 older than the running release is refused: use `--rollback` to go back.
 
 Useful options with `--upgrade`:
