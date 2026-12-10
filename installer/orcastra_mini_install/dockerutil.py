@@ -3,7 +3,9 @@ and an unverified-TLS HTTP probe for the self-signed edge."""
 import json
 import ssl
 import time
+import urllib.error
 import urllib.request
+from collections import namedtuple
 
 
 def compose_ps(ctx):
@@ -41,19 +43,51 @@ def tail_logs(ctx, service, lines=50):
     return res.combined.strip()
 
 
-def http_probe(url, timeout=5):
-    """GET a (possibly self-signed) HTTPS URL. Returns the status code or None on failure."""
-    ctxssl = ssl.create_default_context()
-    ctxssl.check_hostname = False
-    ctxssl.verify_mode = ssl.CERT_NONE
+EdgeAnswer = namedtuple("EdgeAnswer", "status location content_type")
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Hand a 3xx back to the caller as an HTTPError: where the edge points a browser is what
+    gets checked, and following it would report whatever answers there instead. The 3xx hooks
+    themselves step aside, because the stock ones parse Location first and turn a malformed
+    one into "no answer"."""
+
+    def http_error_302(self, req, fp, code, msg, headers):
+        return None
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
+def edge_get(url, host=None, timeout=5):
+    """GET a (possibly self-signed) HTTPS URL on this host's edge, never following a redirect.
+
+    `host` is the Host header to send, so the edge answers as it would a browser at that address.
+    No proxy from the environment is used: the edge is local. Returns an EdgeAnswer, or None when
+    nothing answered."""
+    tls = ssl.create_default_context()
+    tls.check_hostname = False
+    tls.verify_mode = ssl.CERT_NONE
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}),
+                                         urllib.request.HTTPSHandler(context=tls), _NoRedirect)
+    req = urllib.request.Request(url, method="GET", headers={"Host": host} if host else {})
     try:
-        req = urllib.request.Request(url, method="GET")
-        with urllib.request.urlopen(req, timeout=timeout, context=ctxssl) as resp:
-            return resp.status
+        with opener.open(req, timeout=timeout) as resp:
+            return _answer(resp.status, resp.headers)
     except urllib.error.HTTPError as exc:
-        return exc.code  # 4xx/3xx still means the edge answered
+        with exc:
+            return _answer(exc.code, exc.headers)
     except Exception:
         return None
+
+
+def _answer(status, headers):
+    return EdgeAnswer(status, headers.get("Location"), (headers.get("Content-Type") or "").lower())
+
+
+def http_probe(url, timeout=5):
+    """The status code the edge gave for `url` (a redirect is not followed), or None."""
+    answer = edge_get(url, timeout=timeout)
+    return answer.status if answer else None
 
 
 def wait_for(ctx, predicate, *, timeout, interval=5, what="condition"):

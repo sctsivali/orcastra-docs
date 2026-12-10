@@ -25,7 +25,7 @@ real problem with a specific remediation:
 | Start | `docker compose pull` (skipped with `--no-pull`) then `up -d` |
 | Vault | Initializes, unseals, and configures the PKI (`pki_int`, role `lxd`) with the CA outliving the leaf certificates |
 | Admin | Enrolls the first administrator and closes the one-shot bootstrap window |
-| Verify | Confirms every service is healthy, the HTTPS sign-in page is served, and the certificate SAN matches |
+| Verify | Confirms every service is healthy and the certificate SAN matches, then asks nginx what a browser at the dashboard URL gets while signed out: the sign-in page, its certificate status call, and a redirect from any other page to that sign-in page on the same HTTPS address |
 
 ## Prerequisites
 
@@ -236,6 +236,7 @@ curl -fsSL https://raw.githubusercontent.com/sctsivali/orcastra-docs/main/instal
 | Browser rejects the certificate | The SAN must match the URL host (`IP:` for an address, `DNS:` for a name); re-run with the right `--host` |
 | Clusters show a Vault notice or certificate issuance fails after a reboot | Vault is sealed: unseal it from the dashboard or on the host (guided mode) |
 | `--no-pull was given but ... is not on this host` | Load the images with `docker load -i <file>` first, or run without `--no-pull` |
+| Verify reports `signed-out visit to https://... sent to ...` | The frontend sends signed-out visitors to another address. A different host or port: `NEXTAUTH_URL` in `.env` must be the dashboard URL; correct it, run `docker compose up -d frontend`, then re-run with `--only verify`. Only the scheme differs (`http://localhost:...` with `--tunnel`): the frontend image predates the fix for sign-in over an SSH tunnel; upgrade the images |
 
 The full transcript is written to `<install-dir>/install.log` with all secrets redacted.
 
