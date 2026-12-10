@@ -27,3 +27,11 @@ condition = "AND"
 paths = ['''installer/tests/test_full_public\.py$''']
 regexTarget = "line"
 regexes = ['''TOKEN = "eyJ''']
+
+# An empty BOOTSTRAP_ADMIN_TOKEN= in a sample .env, where the rule reads the next line as its value.
+[[allowlists]]
+description = "Empty token in the Mini installer .env fixture"
+targetRules = ["generic-api-key"]
+condition = "AND"
+paths = ['''installer/tests/test_mini\.py$''']
+regexes = ['''^VAULT_ENABLED=true$''']
