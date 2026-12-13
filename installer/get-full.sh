@@ -8,7 +8,7 @@
 #   curl -fsSL .../get-full.sh | sudo bash -s -- --answers /root/orcastra.env
 #
 # The zipapp + checksum are served as GitHub Release assets (pinned, immutable). Override the
-# source with ORCASTRA_INSTALLER_URL (and ORCASTRA_INSTALLER_SHA_URL), or run a local build with
+# source with ORCASTRA_INSTALLER_URL plus ORCASTRA_INSTALLER_SHA256 (or ORCASTRA_INSTALLER_SHA_URL), or run a local build with
 # ORCASTRA_INSTALLER_PYZ=/path/to/orcastra-full-install.pyz.
 set -euo pipefail
 
@@ -18,7 +18,10 @@ LOCAL_PYZ="${ORCASTRA_INSTALLER_PYZ:-}"   # skip download, use this local zipapp
 # Expected digest of the default PYZ_URL, pinned here so a tampered release asset is caught
 # even when its .sha256 neighbour was replaced too. Empty when PYZ_URL is overridden.
 PINNED_SHA256="4c87d756843fc3192ed1dbaf5cf115146785165bf6bc3838681f6aef6e09fe3e"
-if [ -n "${ORCASTRA_INSTALLER_URL:-}" ]; then PINNED_SHA256=""; fi   # an override is checked against its .sha256
+# An overridden download is pinned by ORCASTRA_INSTALLER_SHA256 when given. Without it, it is checked
+# against its .sha256 neighbour, which proves the transfer only: whoever can replace the file can
+# usually replace that neighbour too, so a warning says so.
+if [ -n "${ORCASTRA_INSTALLER_URL:-}" ]; then PINNED_SHA256="${ORCASTRA_INSTALLER_SHA256:-}"; fi
 
 say() { printf '  %s\n' "$*"; }
 die() { printf '\033[31mError:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -69,6 +72,7 @@ main() {
     expected="$PINNED_SHA256"
     if [ -z "$expected" ]; then
       expected="$(fetch "$SHA_URL" 2>/dev/null | awk '{print $1}')" || expected=""
+      [ -z "$expected" ] || say "Warning: the checksum comes from $SHA_URL; set ORCASTRA_INSTALLER_SHA256 to pin a digest you obtained separately."
     fi
     if [ -z "$expected" ]; then
       [ "${ORCASTRA_INSTALLER_INSECURE:-}" = "1" ] \
