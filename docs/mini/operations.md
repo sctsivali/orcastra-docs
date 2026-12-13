@@ -246,8 +246,8 @@ docker pull svlct/orcastra-dashboard-mini:backend-1.0.0
 docker pull svlct/orcastra-dashboard-mini:frontend-1.0.0
 ```
 
-The Compose file also runs `postgres:17-alpine`, `redis:8-alpine`, `hashicorp/vault:1.17`,
-`nginx:1.27-alpine` and `willfarrell/autoheal:1.2.0`. On a host without registry access, load
+The Compose file also runs `postgres:17.12-alpine`, `redis:8.12.2-alpine`, `hashicorp/vault:2.2.2`,
+`nginx:1.30.9-alpine` and `willfarrell/autoheal:1.2.0`. On a host without registry access, load
 all of them with `docker load` and run the installer with `--no-pull`.
 
 The [Quick Start](quick-start.md) gives the full pull-based deployment using these images.

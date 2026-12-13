@@ -68,7 +68,7 @@ x-logging: &default-logging
 services:
   postgres:
     logging: *default-logging
-    image: postgres:17-alpine
+    image: postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
     container_name: ${CONTAINER_PREFIX:-orcastra-mini}-postgres
     restart: always
     environment:
@@ -88,7 +88,9 @@ services:
 
   redis:
     logging: *default-logging
-    image: redis:8-alpine
+    # Redis loads a dump only from its own release or an older one, and earlier releases ran the
+    # floating redis:8-alpine: raise this pin, never lower it.
+    image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
     container_name: ${CONTAINER_PREFIX:-orcastra-mini}-redis
     restart: always
     command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
@@ -104,13 +106,16 @@ services:
 
   vault:
     logging: *default-logging
-    image: hashicorp/vault:1.17
+    image: hashicorp/vault:2.2.2@sha256:dfa48c2fa2b0099ccb47681ec5c4804bf5aec9d6879ecfee07ad4b92a5427ad6
     container_name: ${CONTAINER_PREFIX:-orcastra-mini}-vault
     restart: always
     # Starts as root only to fix the data volume's ownership, then runs as the vault user.
     user: root
     entrypoint: ["sh", "-c", "chown -R 100:1000 /vault/data && exec docker-entrypoint.sh server"]
-    cap_add: [IPC_LOCK]
+    # vault.hcl turns mlock off, as HashiCorp recommends with raft storage, so the entrypoint
+    # does not try to grant it (the 2.x image ships no setcap).
+    environment:
+      - SKIP_SETCAP=true
     ports:
       - "127.0.0.1:${VAULT_HOST_PORT:-8200}:8200"   # loopback only, for init and unseal
     volumes:
@@ -216,7 +221,7 @@ services:
 
   nginx:
     logging: *default-logging
-    image: nginx:1.27-alpine
+    image: nginx:1.30.9-alpine@sha256:f4d899d80aace5e118306956588eb256be0a1bcac97058d98e4788cd1c9082d5
     container_name: ${CONTAINER_PREFIX:-orcastra-mini}-nginx
     restart: always
     ports:
@@ -325,7 +330,9 @@ server {
     ssl_certificate     /etc/nginx/certs/server.crt;
     ssl_certificate_key /etc/nginx/certs/server.key;
     ssl_protocols       TLSv1.2 TLSv1.3;
-    ssl_ciphers         HIGH:!aNULL:!MD5;
+    # Forward-secret AEAD suites only (TLS 1.3 picks its own); no CBC, no static RSA key exchange.
+    ssl_ciphers         ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_prefer_server_ciphers off;
 
     # Trust on first use: ask for any client certificate and let the application decide whose it
     # is. optional_no_ca consults no CRL; revocation is enforced by the application per request.
@@ -346,7 +353,18 @@ server {
 
     add_header Strict-Transport-Security "max-age=31536000" always;
 
+    # The application does not compress its API answers (Next.js drops a route handler's
+    # Content-Encoding), so the edge does. An answer already compressed upstream passes as it is.
+    gzip on;
+    gzip_proxied any;
+    gzip_vary on;
+    gzip_comp_level 5;
+    gzip_min_length 1024;
+    gzip_types application/json application/javascript text/css text/plain image/svg+xml;
+
     location ^~ /api/v1/auth/ {
+        # Sign-in answers carry tokens; nothing is gained by compressing them.
+        gzip off;
         set $auth_upstream http://backend:4050;
         proxy_pass $auth_upstream;
         proxy_http_version 1.1;
@@ -437,7 +455,9 @@ listener "tcp" {
 
 api_addr     = "http://vault:8200"
 cluster_addr = "http://vault:8201"
-disable_mlock = false
+# Raft memory-maps its data, which mlock would pin into RAM whole. Turn swap off on this host
+# (or encrypt it) instead, so Vault's memory never reaches the disk.
+disable_mlock = true
 EOF
 ```
 
@@ -589,22 +609,52 @@ docker compose exec -e VAULT_ADDR=http://127.0.0.1:8200 vault vault operator uns
 Enable the PKI used to issue client certificates. The issuing CA must outlive the certificates
 it signs, so give the CA a long TTL and the role a shorter maximum:
 
+Open a shell in the Vault container and sign in with the root token at the prompt, so it stays
+out of the shell history and the process list:
+
 ```bash
-docker compose exec vault sh -c '
-  export VAULT_ADDR=http://127.0.0.1:8200 ;
-  export VAULT_TOKEN=<root-token> ;
-  vault secrets enable -path=secret -version=2 kv ;
-  vault secrets enable -path=pki_int pki ;
-  vault secrets tune -max-lease-ttl=87600h pki_int ;
-  vault write pki_int/root/generate/internal common_name="Orcastra Mini CA" ttl=87600h ;
-  vault write pki_int/roles/lxd allow_any_name=true max_ttl=8760h ;
-'
+docker compose exec vault sh
+export VAULT_ADDR=http://127.0.0.1:8200
+vault login
 ```
 
-Put a Vault token into `.env` as `VAULT_TOKEN`, then recreate the backend. The root token works
-to start. A scoped token needs read, write, list and delete on the KV mount `secret/` (the
-cluster registry and each cluster's credentials) and update on `pki_int/issue/lxd` (operator
-and cluster certificates):
+In that shell, enable the mounts and the PKI. The role issues client certificates only
+(`server_flag=false`), so the backend's token cannot mint a server certificate for any name:
+
+```sh
+vault secrets enable -path=secret -version=2 kv
+vault secrets enable -path=pki_int pki
+vault secrets tune -max-lease-ttl=87600h pki_int
+vault write pki_int/root/generate/internal common_name="Orcastra Mini CA" ttl=87600h
+vault write pki_int/roles/lxd allow_any_name=true max_ttl=8760h server_flag=false client_flag=true
+```
+
+Then give the backend a token of its own: only the paths it uses, periodic, and renewed by the
+backend itself. The root token is never written to this host.
+
+```sh
+cat > /tmp/orcastra-mini-policy.hcl <<'EOF'
+path "secret/data/clusters/*"     { capabilities = ["create","read","update","delete","list"] }
+path "secret/metadata/clusters/*" { capabilities = ["list","read","delete"] }
+path "pki_int/issue/lxd"          { capabilities = ["create","update"] }
+path "pki_int/certs"              { capabilities = ["list"] }
+path "secret/data/orcastra/*"     { capabilities = ["create","read","update"] }
+path "secret/data/integrations/*" { capabilities = ["create","read","update","delete"] }
+path "secret/metadata/integrations/*" { capabilities = ["list","read","delete"] }
+path "secret/data/my_keys/*"      { capabilities = ["create","read","update","delete","list"] }
+path "secret/metadata/my_keys/*"  { capabilities = ["list","read","delete"] }
+path "secret/data/extensions/*"   { capabilities = ["create","read","update","delete"] }
+path "secret/metadata/extensions/*" { capabilities = ["list","read","delete"] }
+path "auth/token/lookup-self"     { capabilities = ["read"] }
+path "auth/token/renew-self"      { capabilities = ["update"] }
+EOF
+vault policy write orcastra-mini /tmp/orcastra-mini-policy.hcl
+vault token create -orphan -policy=orcastra-mini -period=720h -display-name=orcastra-mini-backend -field=token
+rm -f /tmp/orcastra-mini-policy.hcl ~/.vault-token
+exit
+```
+
+Put the printed token into `.env` as `VAULT_TOKEN`, then recreate the backend:
 
 ```bash
 docker compose up -d backend

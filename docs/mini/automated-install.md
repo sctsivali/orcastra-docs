@@ -185,7 +185,7 @@ Useful options:
 With `--no-pull` the installer uses images already on the host instead of pulling them. Load
 every image the Compose file runs with `docker load -i <file>` first:
 `svlct/orcastra-dashboard-mini:backend-1.0.0`, `svlct/orcastra-dashboard-mini:frontend-1.0.0`,
-`postgres:17-alpine`, `redis:8-alpine`, `hashicorp/vault:1.17`, `nginx:1.27-alpine` and
+`postgres:17.12-alpine`, `redis:8.12.2-alpine`, `hashicorp/vault:2.2.2`, `nginx:1.30.9-alpine` and
 `willfarrell/autoheal:1.2.0`. The installer stops early if the backend or frontend image is
 missing.
 

@@ -24,6 +24,7 @@ WANT = {
     "config/nginx/mini.conf": "NGINX_CONF",
     "config/vault/vault.hcl": "VAULT_HCL",
     ".env": "ENV_DOC",
+    "/tmp/orcastra-mini-policy.hcl": "VAULT_POLICY",
 }
 
 

@@ -66,7 +66,10 @@ The upgrade prints eight steps:
    Chosen emails are written to `config/mini-email-map.json` (mode `600`, owned by uid `1000`,
    the backend's user) for the migration.
 5. **Write the deployment files.** A new `docker-compose.yml` and `config/nginx/mini.conf`.
-   `config/vault/vault.hcl` is written only if it is missing. The uploads directory
+   `config/vault/vault.hcl` is written only if it is missing; an existing one keeps every line
+   except `disable_mlock`, which becomes `true`. HashiCorp recommends that with raft storage,
+   and the Vault 2.x image cannot grant the memory-lock capability. Turn swap off on the host,
+   or encrypt it, so Vault's memory never reaches the disk. The uploads directory
    (`UPLOADS_DIR`) is created if needed, and it and the `config/` directory itself are given to
    uid `1000` with mode `750`. RC1 left both owned by root, so the backend could not save uploads
    or node display names there. The files inside `config/` keep their owner; nginx's private key
@@ -102,6 +105,18 @@ docker exec -it orcastra-mini-vault vault operator unseal -address=http://127.0.
 ```
 
 Clusters stay unreachable until Vault is unsealed. Sign-in does not need Vault.
+
+### The backend's Vault token
+
+Installs before this release gave the backend Vault's root token. Once Vault is unsealed, the
+upgrade replaces it in `.env` with a token of the backend's own: the `orcastra-mini` policy (only
+the paths the backend uses), periodic (720 hours, renewed by the backend), and orphaned. It also
+narrows the PKI role `lxd` to client certificates and keeps its lifetime. The root token itself
+stays valid; revoke it once you have the unseal keys stored, and generate a new one from them
+when you need it (`vault operator generate-root`).
+
+If Vault stays sealed, the backend keeps the token it has. Unseal Vault, then run the installer
+with `--only vault` to make the swap.
 
 ## Operator emails
 
@@ -156,8 +171,9 @@ With `--no-pull` the upgrade uses the images already on the host. Load them firs
 - `svlct/orcastra-dashboard-mini:frontend-1.0.0`
 - `willfarrell/autoheal:1.2.0` (new in 1.0.0; RC1 did not run it)
 
-`postgres:17-alpine`, `redis:8-alpine`, `hashicorp/vault:1.17` and `nginx:1.27-alpine` are the
-same images RC1 used. If an image is missing, the start step fails and the upgrade rolls back.
+The Compose file pins `postgres:17.12-alpine`, `redis:8.12.2-alpine`, `hashicorp/vault:2.2.2` and
+`nginx:1.30.9-alpine` by digest: load those exact builds. If an image is missing, the start step
+fails and the upgrade rolls back.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/sctsivali/orcastra-docs/main/installer/get.sh | bash -s -- --upgrade --no-pull

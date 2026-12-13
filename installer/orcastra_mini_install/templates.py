@@ -68,6 +68,20 @@ def vault_hcl() -> str:
     return _blocks.VAULT_HCL
 
 
+def upgrade_vault_hcl(text: str) -> str:
+    """An installed vault.hcl with mlock turned off, as HashiCorp recommends with raft storage
+    and as the 2.x image needs (it cannot grant the capability). The operator's other edits stay."""
+    import re
+    if re.search(r"(?m)^\s*disable_mlock\s*=", text):
+        return re.sub(r"(?m)^(\s*disable_mlock\s*=\s*)(false|0|\"false\")\s*$", r"\1true", text)
+    return text.rstrip("\n") + "\ndisable_mlock = true\n"
+
+
+def vault_policy() -> str:
+    """The backend token's policy, as the quick-start writes it."""
+    return _blocks.VAULT_POLICY
+
+
 def env_doc_keys() -> list:
     """Ordered list of env keys present in the published quick-start .env block."""
     return [k for k, _ in _iter_env_lines(_blocks.ENV_DOC) if k is not None]

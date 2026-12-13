@@ -369,6 +369,12 @@ def run_upgrade(ctx) -> int:
         _write(ctx.nginx_conf_path, templates.nginx_conf())
         if not os.path.isfile(ctx.vault_hcl_path):
             _write(ctx.vault_hcl_path, templates.vault_hcl())
+        else:
+            with open(ctx.vault_hcl_path, encoding="utf-8") as fh:
+                installed = fh.read()
+            if templates.upgrade_vault_hcl(installed) != installed:
+                _write(ctx.vault_hcl_path, templates.upgrade_vault_hcl(installed))
+                ctx.log.ok("config/vault/vault.hcl: mlock turned off, as the new Vault image needs.")
         uploads = backups.env_value(ctx, "UPLOADS_DIR", UPLOADS_DIR)
         os.makedirs(uploads, exist_ok=True)
         ensure_backend_owned(ctx, uploads)
@@ -385,6 +391,12 @@ def run_upgrade(ctx) -> int:
 
         _step(ctx, 7, total, "Start and migrate")
         vault_open = _start_vault_first(ctx, vault_was_unsealed, ui_unseal=True)
+        if vault_open and p10_vault.replace_root_token(ctx):
+            ctx.log.ok("The backend now has its own scoped Vault token; the root token left .env.")
+        elif not vault_open:
+            ctx.log.warn("Vault is sealed, so the backend keeps the Vault token it has. If an earlier "
+                         "install gave it the root token, unseal Vault and run the installer with "
+                         "--only vault to give the backend its own scoped token.")
         _start_and_wait(ctx, timeout=1200)
         ctx.log.ok("The backend is healthy on the new release.")
 

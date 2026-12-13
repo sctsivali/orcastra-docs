@@ -7,6 +7,8 @@ secret are injected), hand over admin.p12, shred the key material.
 
 Both paths then close the one-shot window: blank BOOTSTRAP_ADMIN_TOKEN and recreate backend.
 """
+import base64
+import hashlib
 import json
 import os
 import shutil
@@ -66,10 +68,10 @@ def _server_side(ctx, token):
         cn = ctx.flags.admin_cn
         _openssl(ctx, ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "825",
                        "-keyout", key, "-out", crt, "-subj", f"/CN={cn}"])
-        _openssl(ctx, ["pkcs12", "-export", "-passout", f"pass:{p12_pass}",
-                       "-inkey", key, "-in", crt, "-out", p12], secret=[f"pass:{p12_pass}"])
+        _openssl(ctx, ["pkcs12", "-export", "-passout", "stdin",
+                       "-inkey", key, "-in", crt, "-out", p12], input=p12_pass + "\n")
         url = f"https://{ctx.edge_host}:{ctx.https_port}/api/v1/auth/cert-bootstrap"
-        code, body = _curl_bootstrap(ctx, url, crt, key, token)
+        code, body = _curl_bootstrap(ctx, url, crt, key, token, server_key_pin(ctx))
         if code != 200:
             raise BootstrapError(f"cert-bootstrap returned HTTP {code}.",
                                  remediation=_bootstrap_hint(code, body))
@@ -89,22 +91,36 @@ def _server_side(ctx, token):
         _shred_dir(ctx, tmp)
 
 
-def _openssl(ctx, args, secret=()):
-    res = ctx.proc.run(["openssl"] + args, secret_args=list(secret), mutating=True, timeout=120)
+def _openssl(ctx, args, input=None):
+    res = ctx.proc.run(["openssl"] + args, input=input, mutating=True, timeout=120)
     if not res.ok:
         raise BootstrapError("openssl failed during admin cert generation.",
                              remediation=res.combined[-300:])
 
 
-def _curl_bootstrap(ctx, url, crt, key, token):
+def server_key_pin(ctx):
+    """curl's `sha256//` pin of the key this install gave nginx: base64 of the SHA-256 of its
+    SubjectPublicKeyInfo, which is what the PEM public key block holds."""
+    res = ctx.proc.run(["openssl", "x509", "-pubkey", "-noout", "-in", ctx.server_crt])
+    der = base64.b64decode("".join(line for line in res.out.splitlines() if line and not line.startswith("-----")))
+    if not res.ok or not der:
+        raise BootstrapError("could not read the public key of the server certificate.",
+                             remediation=f"Check {ctx.server_crt}: {res.combined[-300:]}")
+    return "sha256//" + base64.b64encode(hashlib.sha256(der).digest()).decode()
+
+
+def _curl_bootstrap(ctx, url, crt, key, token, pin):
     payload = {"bootstrap_token": token}
     if getattr(ctx.flags, "admin_email", None):
         payload["email"] = ctx.flags.admin_email
     body_json = json.dumps(payload)
-    argv = ["curl", "-sk", "-o", "-", "-w", "\n%{http_code}", url,
+    # -k skips the CA and name checks, which a self-signed or operator-supplied certificate for an
+    # IP or a tunnel's localhost can fail; --pinnedpubkey still refuses any server but this one.
+    # The token rides on stdin, out of the argument list.
+    argv = ["curl", "-sk", "--pinnedpubkey", pin, "-o", "-", "-w", "\n%{http_code}", url,
             "--cert", crt, "--key", key, "-H", "Content-Type: application/json",
-            "-d", body_json]
-    res = ctx.proc.run(argv, secret_args=[body_json], mutating=True, timeout=60)
+            "--data-binary", "@-"]
+    res = ctx.proc.run(argv, input=body_json, mutating=True, timeout=60)
     out = res.out.rstrip("\n")
     code_str = out.rsplit("\n", 1)[-1] if "\n" in out else out
     body = out[: -len(code_str)].rstrip("\n") if code_str.isdigit() else out
@@ -136,7 +152,7 @@ def _write_client_helper(ctx):
     base = ctx.base_url if not ctx.cfg.get("tunnel") else f"https://localhost:{ctx.https_port}"
     token = templates.get_env_value(_env(ctx), "BOOTSTRAP_ADMIN_TOKEN") or "<bootstrap-token>"
     ctx.log.add_secret(token)
-    body = _CLIENT_HELPER.format(base=base, token=token, cn=ctx.flags.admin_cn)
+    body = _CLIENT_HELPER.format(base=base, token=token, cn=ctx.flags.admin_cn, pin=server_key_pin(ctx))
     atomic_write(ctx, ctx.bootstrap_helper_path, body, mode=0o700, backup=False)
 
 
@@ -189,14 +205,18 @@ _CLIENT_HELPER = """#!/usr/bin/env bash
 set -euo pipefail
 BASE="${{1:-{base}}}"
 TOKEN="{token}"
+# The server's own key: curl refuses any other server, whatever address BASE names. A server
+# whose certificate was replaced after this file was written fails here with curl error 90.
+PIN="{pin}"
 echo "Generating a self-signed client certificate (the app trusts it by fingerprint) ..."
 openssl req -x509 -newkey rsa:2048 -nodes -days 825 -keyout admin.key -out admin.crt -subj "/CN={cn}"
 openssl pkcs12 -export -inkey admin.key -in admin.crt -out admin.p12   # set a password when prompted
 echo "Enrolling as admin at $BASE ..."
-curl -sk "$BASE/api/v1/auth/cert-bootstrap" \\
+# printf is a shell builtin, so the token never appears in a process argument list.
+printf '{{"bootstrap_token":"%s"}}' "$TOKEN" | curl -sk --pinnedpubkey "$PIN" "$BASE/api/v1/auth/cert-bootstrap" \\
   --cert admin.crt --key admin.key \\
   -H 'Content-Type: application/json' \\
-  -d "{{\\"bootstrap_token\\":\\"$TOKEN\\"}}"
+  --data-binary @-
 echo
 echo "Now import admin.p12 into your browser/OS keychain, then open $BASE"
 echo "After signing in, close the bootstrap window on the server: ./close-bootstrap.sh"

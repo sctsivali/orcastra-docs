@@ -102,10 +102,8 @@ class InstallContext:
             *args,
         ]
 
-    def vault_exec_argv(self, vault_args, token: str = None):
-        """In-container vault CLI with the mandatory HTTP scheme override. The token (when
-        given) is passed as an exec env var; callers should mask it via secret_args."""
+    def vault_exec_argv(self, vault_args):
+        """In-container vault CLI with the mandatory HTTP scheme override, for calls that carry
+        no secret. important: keys and tokens go through vault_http, never into an argument list."""
         env_flags = ["-e", "VAULT_ADDR=http://127.0.0.1:8200"]
-        if token:
-            env_flags += ["-e", f"VAULT_TOKEN={token}"]
         return self.compose_argv("exec", "-T", *env_flags, "vault", "vault", *vault_args)

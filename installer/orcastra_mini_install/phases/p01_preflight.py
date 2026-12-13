@@ -142,6 +142,11 @@ def run(ctx):
             "in use by this deployment" if rows_owner else "in use by another process",
             None if rows_owner else f"Port 127.0.0.1:{vport} is taken (another Vault?): pass --vault-host-port with a free one.")
 
+    swaps = swap_devices()
+    add("Swap", "WARN" if swaps else "PASS", f"on ({', '.join(swaps)})" if swaps else "off",
+        "Vault runs without mlock, as recommended with raft storage, so its memory can reach swap: "
+        "turn swap off (swapoff -a, and remove it from /etc/fstab) or encrypt it." if swaps else None)
+
     _print_table(ctx, results)
     ctx.preflight = results
 
@@ -154,6 +159,15 @@ def run(ctx):
     warns = [r for r in results if r[1] == "WARN"]
     if warns:
         ctx.log.warn(f"{len(warns)} warning(s) - proceeding. Review the table above.")
+
+
+def swap_devices(path="/proc/swaps"):
+    """Active swap devices and files; empty when swap is off or the table cannot be read."""
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return [line.split()[0] for line in fh.read().splitlines()[1:] if line.strip()]
+    except OSError:
+        return []
 
 
 def _port_owner_is_ours(ctx, port):
