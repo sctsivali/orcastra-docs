@@ -40,8 +40,8 @@ Replace the contents with:
 ```hcl
 ui            = true
 disable_mlock = true
-api_addr      = "http://<VM2_PRIVATE_IP>:8200"
-cluster_addr  = "http://<VM2_PRIVATE_IP>:8201"
+api_addr      = "https://<VM2_PRIVATE_IP>:8200"
+cluster_addr  = "https://<VM2_PRIVATE_IP>:8201"
 
 # Integrated storage (raft), kept in the directory the package created
 storage "raft" {
@@ -49,20 +49,14 @@ storage "raft" {
   node_id = "vm2-vault"
 }
 
-# HTTP listener (for internal LXD network use)
+# HTTPS listener, with the certificate created below
 listener "tcp" {
   address         = "0.0.0.0:8200"
   cluster_address = "0.0.0.0:8201"
-  tls_disable     = 1
+  tls_cert_file   = "/opt/vault/tls/vault.pem"
+  tls_key_file    = "/opt/vault/tls/vault-key.pem"
+  tls_min_version = "tls12"
 }
-
-# HTTPS listener (use instead of the one above for production with TLS)
-# listener "tcp" {
-#   address         = "0.0.0.0:8200"
-#   cluster_address = "0.0.0.0:8201"
-#   tls_cert_file   = "/opt/vault/tls/tls.crt"
-#   tls_key_file    = "/opt/vault/tls/tls.key"
-# }
 ```
 
 Replace `<VM2_PRIVATE_IP>` with this VM's private address. Vault refuses to start without a
@@ -70,8 +64,33 @@ Replace `<VM2_PRIVATE_IP>` with this VM's private address. Vault refuses to star
 `/opt/vault/data`, which the package creates and owns as the `vault` user. `disable_mlock`
 is the recommended setting with raft.
 
-!!! warning "TLS Consideration"
-    TLS is disabled here because traffic travels over the internal LXD bridge network. For internet-facing deployments, enable TLS.
+The unseal keys, the root token and the dashboard token all cross the bridge on this listener,
+so it uses TLS. Give Vault a CA of its own, not the logging CA from VM 3 and not Vault's PKI
+engine: a key either of those signs must not be able to stand in for Vault.
+
+```bash
+sudo install -d -o vault -g vault -m 0750 /opt/vault/tls
+cd /opt/vault/tls
+sudo openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:4096 -out ca-key.pem
+sudo openssl req -x509 -new -key ca-key.pem -sha256 -days 3650 -out ca.pem \
+  -subj "/O=Orcastra/OU=vault/CN=Orcastra Vault Root CA" \
+  -addext "basicConstraints=critical,CA:TRUE,pathlen:0" -addext "keyUsage=critical,keyCertSign,cRLSign"
+sudo openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out vault-key.pem
+sudo openssl req -new -key vault-key.pem -subj "/O=Orcastra/OU=vault/CN=vm2-vault" -out vault.csr
+printf 'basicConstraints=CA:FALSE\nkeyUsage=critical,digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=DNS:localhost,IP:127.0.0.1,IP:%s\n' "<VM2_PRIVATE_IP>" | sudo tee vault.ext
+sudo openssl x509 -req -in vault.csr -CA ca.pem -CAkey ca-key.pem -CAcreateserial -sha256 -days 825 \
+  -extfile vault.ext -out vault.pem
+sudo chown vault:vault vault.pem vault-key.pem && sudo chmod 0640 vault.pem && sudo chmod 0600 vault-key.pem
+```
+
+Move `ca-key.pem` off this VM once the certificate exists. Copy `ca.pem` to VM 4 as
+`config/vault-ca.pem` (Step 7 of that guide reads it through `VAULT_CACERT`), and run the
+`vault` commands below with `VAULT_CACERT=/opt/vault/tls/ca.pem` and `https://` in `VAULT_ADDR`.
+
+!!! warning "CMP releases before 1.0.3"
+    They cannot verify a private CA. With one of them, use `tls_disable = 1` in the listener,
+    `http://` in `api_addr`, `cluster_addr` and `VAULT_ADDR`, and leave `VAULT_CACERT` empty;
+    the traffic then relies on the bridge firewall alone.
 
 ---
 
@@ -86,7 +105,8 @@ systemctl status vault
 Set the Vault address and initialize:
 
 ```bash
-export VAULT_ADDR='http://127.0.0.1:8200'
+export VAULT_ADDR='https://127.0.0.1:8200'
+export VAULT_CACERT=/opt/vault/tls/ca.pem
 vault operator init
 ```
 
@@ -125,7 +145,8 @@ Login with the root token:
 
 ```bash
 apt update && apt install -y jq
-export VAULT_ADDR='http://127.0.0.1:8200'
+export VAULT_ADDR='https://127.0.0.1:8200'
+export VAULT_CACERT=/opt/vault/tls/ca.pem
 vault login   # Enter your root token
 ```
 
@@ -208,12 +229,15 @@ path "secret/data/integrations/*" { capabilities = ["create","read","update","de
 path "secret/metadata/integrations/*" { capabilities = ["list","read","delete"] }
 path "secret/data/my_keys/*"      { capabilities = ["create","read","update","delete","list"] }
 path "secret/metadata/my_keys/*"  { capabilities = ["list","read","delete"] }
+path "secret/data/extensions/*"   { capabilities = ["create","read","update","delete"] }
+path "secret/metadata/extensions/*" { capabilities = ["list","read","delete"] }
 path "auth/token/lookup-self"     { capabilities = ["read"] }
 path "auth/token/renew-self"      { capabilities = ["update"] }
 POLICY
 ```
 
-The last two paths let the dashboard read its own token's lifetime and renew it, which it does
+`extensions/` holds each installed add-on's delivery signing secret and settings. The last two
+paths let the dashboard read its own token's lifetime and renew it, which it does
 by itself from 1.0.0. A token created without `-no-default-policy` also gets both from Vault's
 `default` policy; naming them here keeps the policy complete either way.
 
@@ -285,7 +309,9 @@ cat > /etc/cron.daily/orcastra-vault-token-renew << 'RENEW'
 ENV=/root/orcastra/.env
 VAULT_ADDR=$(grep '^VAULT_ADDR=' "$ENV" | cut -d= -f2-)
 VAULT_TOKEN=$(grep '^VAULT_TOKEN=' "$ENV" | cut -d= -f2-)
-curl -sf -X POST -H "X-Vault-Token: $VAULT_TOKEN" "$VAULT_ADDR/v1/auth/token/renew-self" >/dev/null \
+CA=/root/orcastra/config/vault-ca.pem
+curl -sf ${CA:+$( [ -f "$CA" ] && echo --cacert "$CA" )} -X POST -H "X-Vault-Token: $VAULT_TOKEN" \
+  "$VAULT_ADDR/v1/auth/token/renew-self" >/dev/null \
   || logger -t orcastra "Vault dashboard token renewal failed"
 RENEW
 chmod 700 /etc/cron.daily/orcastra-vault-token-renew
@@ -304,7 +330,8 @@ or cancel an attempt, but cannot finish one without the keys. On Vault 1.x skip 
 last block.
 
 ```bash
-export VAULT_ADDR='http://127.0.0.1:8200'
+export VAULT_ADDR='https://127.0.0.1:8200'
+export VAULT_CACERT=/opt/vault/tls/ca.pem
 CFG=/etc/vault.d/vault.hcl
 cp -a "$CFG" "$CFG.bak-$(date +%Y%m%d-%H%M)"
 echo 'enable_unauthenticated_access = ["generate-root"]' >> "$CFG"
@@ -344,7 +371,8 @@ Vault audit logs are forwarded to OpenSearch (VM 3) via Fluent Bit for centraliz
 ### Enable Audit Device
 
 ```bash
-export VAULT_ADDR='http://127.0.0.1:8200'
+export VAULT_ADDR='https://127.0.0.1:8200'
+export VAULT_CACERT=/opt/vault/tls/ca.pem
 unset VAULT_TOKEN   # Clear the dashboard token from Step 5 so the root login below takes effect
 vault login   # Enter root token
 
@@ -515,7 +543,8 @@ The status should show `active (running)`.
 
 ```bash
 # Generate a test audit event (any authenticated call writes to the audit log)
-export VAULT_ADDR='http://127.0.0.1:8200'
+export VAULT_ADDR='https://127.0.0.1:8200'
+export VAULT_CACERT=/opt/vault/tls/ca.pem
 vault audit list
 
 # Check audit log growth

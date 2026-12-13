@@ -33,7 +33,15 @@ def files(ctx):
         ("config/fluent-bit/fluent-bit.conf", _blocks.CMP_FLUENTBIT_CONF, "0644", "1000:1000"),
         ("config/fluent-bit/parsers.conf", _blocks.CMP_FLUENTBIT_PARSERS, "0644", "1000:1000"),
         ("config/fluent-bit/parse_json.lua", bundled.text("fluent-bit/parse_json.lua"), "0644", "1000:1000"),
-    ]
+    ] + _vault_ca(ctx)
+
+
+def _vault_ca(ctx):
+    """The CA behind Vault's TLS listener, for VAULT_CACERT (cmp_render); none while Vault is http."""
+    if not T.cmp_trusts_vault_tls(ctx.values["CMP_VERSION"]):
+        return []
+    from .. import vault_api as V
+    return [(cmp_render.VAULT_CA_FILE, pki.read(V.tls_ca_path(ctx)), "0644", "1000:1000")]
 
 
 def run(ctx) -> None:
@@ -54,10 +62,21 @@ def run(ctx) -> None:
                      what="validate compose").out.split()
     if sorted(services) != sorted(SERVICES + ["autoheal"]):
         raise InstallError(f"Unexpected services in the release compose: {services}")
-    compose.pull(r, DIR, T.COMPOSE_PROJECT, compose_file=FILES, what="pull CMP images")
+    if getattr(ctx.flags, "no_pull", False):
+        wanted = [f"{T.CMP_REGISTRY_REPO}:{part}-{ctx.values['CMP_VERSION']}" for part in ("backend", "frontend")]
+        missing = [img for img in wanted
+                   if not r.run(f"docker image inspect {img} >/dev/null 2>&1", check=False).ok]
+        if missing:
+            raise InstallError(f"--no-pull, but orca-cmp has no {', '.join(missing)}.",
+                               remediation="Load them first: docker save ... | ssh orca-cmp docker load, then re-run.")
+        ctx.log.info("--no-pull: using the CMP images already loaded in orca-cmp")
+    else:
+        compose.pull(r, DIR, T.COMPOSE_PROJECT, compose_file=FILES, what="pull CMP images")
     compose.up(r, DIR, T.COMPOSE_PROJECT, compose_file=FILES, recreate=changed)
+    # Fluent Bit has no container healthcheck from CMP 1.0.3 (distroless image): running is enough,
+    # and healthy still counts for an older release compose that has one.
     compose.wait_healthy(r, DIR, T.COMPOSE_PROJECT, SERVICES + ["autoheal"], timeout=900,
-                         compose_file=FILES, running_only=["autoheal"])
+                         compose_file=FILES, running_only=["autoheal", "fluent-bit"])
     compose.mark_running(ctx, "cmp", digest)
     ctx.log.ok(f"Orcastra CMP {ctx.values['CMP_VERSION']} is healthy"
                + (" (containers recreated for new config)" if changed else ""))

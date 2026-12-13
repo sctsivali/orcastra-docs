@@ -189,7 +189,7 @@ x-logging: &logging
 
 services:
   opensearch:
-    image: opensearchproject/opensearch:3.5.0
+    image: opensearchproject/opensearch:3.10.1
     container_name: opensearch
     restart: always
     environment:
@@ -215,9 +215,11 @@ services:
       - ./certs/node-key.pem:/usr/share/opensearch/config/certs/node-key.pem:ro
       - ./certs/root-ca.pem:/usr/share/opensearch/config/certs/root-ca.pem:ro
     ports:
-      # REST API for Fluent Bit on VM 2 / VM 4. 9300 (node transport) is not published: a single
-      # node has no peers, and an open transport port is attack surface only.
-      - "9200:9200"
+      # REST API for Fluent Bit on VM 2 / VM 4, on the private address only (a published port
+      # bypasses the host firewall), plus loopback for scripts on this VM. 9300 (node transport)
+      # is not published: a single node has no peers, and an open transport port is attack surface only.
+      - "${VM3_PRIVATE_IP:?set VM3_PRIVATE_IP in .env}:9200:9200"
+      - "127.0.0.1:9200:9200"
     networks:
       - opensearch-net
     healthcheck:
@@ -230,7 +232,7 @@ services:
     logging: *logging
 
   opensearch-dashboards:
-    image: opensearchproject/opensearch-dashboards:3.5.0
+    image: opensearchproject/opensearch-dashboards:3.10.0
     container_name: opensearch-dashboards
     restart: always
     volumes:
@@ -350,7 +352,7 @@ EOF
 
     ```bash
     # Option 1: Using OpenSearch container
-    docker run -it --rm opensearchproject/opensearch:3.5.0 bash -c \
+    docker run -it --rm opensearchproject/opensearch:3.10.1 bash -c \
       "plugins/opensearch-security/tools/hash.sh -p 'YOUR_PASSWORD'"
 
     # Option 2: Using Python
@@ -564,7 +566,7 @@ it never appears in a file, the process list or the container environment:
 ```bash
 set -a; . ./.env; set +a
 tmp="$(mktemp -d)"; chown 1000:1000 "$tmp"     # Dashboards runs as uid 1000
-docker run --rm -i -v "$tmp:/out" --entrypoint bash opensearchproject/opensearch-dashboards:3.5.0 -c '
+docker run --rm -i -v "$tmp:/out" --entrypoint bash opensearchproject/opensearch-dashboards:3.10.0 -c '
   set -e; read -r pw
   bin/opensearch-dashboards-keystore create --silent >/dev/null
   printf %s "$pw" | bin/opensearch-dashboards-keystore add --stdin --silent opensearch.password
@@ -1456,7 +1458,7 @@ for t in config:config.yml roles:roles.yml rolesmapping:roles_mapping.yml; do
   docker run --rm --network orcastra_opensearch-net \
     -v "$PWD/certs:/certs:ro" -v "$PWD/config:/work:ro" --user 0 \
     --entrypoint /usr/share/opensearch/plugins/opensearch-security/tools/securityadmin.sh \
-    opensearchproject/opensearch:3.5.0 \
+    opensearchproject/opensearch:3.10.1 \
     -h opensearch -p 9200 -icl -cacert /certs/root-ca.pem -cert /certs/admin.pem -key /certs/admin-key.pem \
     -f "/work/${t#*:}" -t "${t%%:*}" | grep -E "Done with success|ERR"
 done
@@ -1477,7 +1479,7 @@ CLIENT_SECRET="<CLIENT_SECRET>"
 COOKIE_PASSWORD="$(openssl rand -base64 48 | tr -d '\n')"
 
 tmp="$(mktemp -d)"; install -o 1000 -g 1000 -m 600 config/opensearch_dashboards.keystore "$tmp/"; chown 1000:1000 "$tmp"
-docker run --rm -i -v "$tmp:/out" --entrypoint bash opensearchproject/opensearch-dashboards:3.5.0 -c '
+docker run --rm -i -v "$tmp:/out" --entrypoint bash opensearchproject/opensearch-dashboards:3.10.0 -c '
   set -e; read -r secret; read -r cookie
   cp /out/opensearch_dashboards.keystore config/
   printf %s "$secret" | bin/opensearch-dashboards-keystore add --stdin --silent --force opensearch_security.openid.client_secret

@@ -12,6 +12,7 @@ import urllib.parse
 import urllib.request
 from typing import Callable
 
+from . import vault_api as V
 from . import authentik_api as A
 from . import topology as T
 from .httpapi import USER_AGENT, Client, HttpError, NoRedirect
@@ -74,15 +75,42 @@ def signin_redirect(ctx, check: Check) -> None:
     want = ctx.public_url("authentik") + "/application/o/authorize/"
     ok = target.startswith(want) and urllib.parse.quote(ctx.secrets.get("oidc_client_id")) in target
     check("sign-in redirects to Authentik authorize (frontend reached the issuer)", ok, target[:160])
+    if ok:
+        answer = authorize_answer(opener, target)
+        check("Authentik accepts the sign-in request and asks the user to log in",
+              answer.startswith("login"), answer[:200])
 
 
-_PY = ("import json,os,urllib.request as u;"
+def authorize_answer(opener, target: str) -> str:
+    """What Authentik does with the CMP's authorize request from a browser without a session:
+    "login ..." when it sends the browser to its login flow, "refused ..." when it sends the
+    request straight back with an error (a provider that does not allow the grant, a redirect URI
+    it does not know)."""
+    try:
+        with opener.open(target, timeout=30) as resp:
+            location, status = resp.headers.get("Location", ""), resp.status
+    except urllib.error.HTTPError as exc:
+        location, status = exc.headers.get("Location", ""), exc.code
+    except OSError as exc:
+        return f"unreachable: {exc}"
+    query = urllib.parse.parse_qs(urllib.parse.urlparse(location).query)
+    if "error" in query:
+        return f"refused: {query['error'][0]} {query.get('error_description', [''])[0]}".strip()
+    if "/if/flow/" in location or "/flows/" in location:
+        return f"login ({status} to {urllib.parse.urlparse(location).path})"
+    return f"unexpected answer {status} {location[:120]}"
+
+
+_PY = ("import json,os,ssl,urllib.request as u;"
        "r=u.Request({url},headers={headers});r.add_header('User-Agent','" + USER_AGENT + "');"
-       "print(json.dumps(json.load(u.urlopen(r,timeout=10))))")
+       "print(json.dumps(json.load(u.urlopen(r,timeout=10,context={tls}))))")
+# The Vault probe trusts what the backend trusts: the CA its own VAULT_CACERT names, if any.
+VAULT_TLS = ("ssl.create_default_context(cafile=os.environ['VAULT_CACERT']) "
+             "if os.environ.get('VAULT_CACERT') else None")
 
 
-def _in_container(ctx, container: str, url_expr: str, headers_expr: str = "{}") -> dict:
-    code = _PY.format(url=url_expr, headers=headers_expr)
+def _in_container(ctx, container: str, url_expr: str, headers_expr: str = "{}", tls_expr: str = "None") -> dict:
+    code = _PY.format(url=url_expr, headers=headers_expr, tls=tls_expr)
     res = ctx.remote("cmp").run(f"docker exec {container} python3 -c {json.dumps(code)}",
                                 check=False, timeout=60)
     if not res.ok:
@@ -94,9 +122,10 @@ def from_containers(ctx, check: Check) -> None:
     path = "the public URL" if ctx.domain_mode else "the hairpin"
     try:
         d = _in_container(ctx, BACKEND, "os.environ['VAULT_ADDR']+'/v1/auth/token/lookup-self'",
-                          "{'X-Vault-Token':os.environ['VAULT_TOKEN']}")
+                          "{'X-Vault-Token':os.environ['VAULT_TOKEN']}", tls_expr=VAULT_TLS)
+        scheme = "https, certificate verified" if V.uses_tls(ctx) else "http"
         check("backend -> Vault with its token", "orcastra-policy" in d["data"]["policies"],
-              d["data"].get("display_name", ""))
+              f"{d['data'].get('display_name', '')}, {scheme}")
     except Exception as exc:  # noqa: BLE001 - reported as a failed check
         check("backend -> Vault with its token", False, str(exc))
     try:
@@ -119,8 +148,12 @@ def from_containers(ctx, check: Check) -> None:
         check=False, timeout=60)
     check(f"frontend -> issuer discovery through {path}", res.ok and res.out.strip() == ctx.issuer,
           (res.out or res.err).strip()[-160:])
-    res = ctx.remote("cmp").run("docker exec orcastra-dashboard-fluent-bit curl -sf http://127.0.0.1:2020/api/v1/health",
-                                check=False, timeout=30)
+    # From the backend: the Fluent Bit release image is distroless from CMP 1.0.3 (no curl), and
+    # the backend is what reads these counters for Host Health anyway.
+    res = ctx.remote("cmp").run(
+        f"docker exec {BACKEND} python -c \"import urllib.request;"
+        "print(urllib.request.urlopen('http://fluent-bit:2020/api/v1/health',timeout=10).read().decode()[:60])\"",
+        check=False, timeout=30)
     check("CMP Fluent Bit healthy", res.ok, res.out.strip()[:60])
 
 

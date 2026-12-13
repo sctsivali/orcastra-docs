@@ -70,4 +70,4 @@ def env(secrets, vm3_ip: str, logs_host: str) -> str:
 
 
 IMAGE = f"opensearchproject/opensearch:{T.PINS['opensearch']}"
-DASHBOARDS_IMAGE = f"opensearchproject/opensearch-dashboards:{T.PINS['opensearch']}"
+DASHBOARDS_IMAGE = f"opensearchproject/opensearch-dashboards:{T.PINS['opensearch_dashboards']}"

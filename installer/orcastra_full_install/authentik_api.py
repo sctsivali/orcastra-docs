@@ -136,6 +136,7 @@ def configure(ctx, token: str) -> Dict[str, Any]:
 
     callback = f"{ctx.public_url('cmp')}/api/auth/callback/authentik"
     provider = _upsert(c, "/providers/oauth2/", {"name": PROVIDER_NAME}, {
+        "grant_types": grant_types(_one(c, "/providers/oauth2/", name=PROVIDER_NAME)),
         "name": PROVIDER_NAME, **flows, "client_type": "confidential",
         "client_id": ctx.secrets.get("oidc_client_id"),
         "client_secret": ctx.secrets.get("oidc_client_secret"),
@@ -148,7 +149,35 @@ def configure(ctx, token: str) -> Dict[str, Any]:
         "name": APP_NAME, "slug": T.ISSUER_SLUG, "provider": provider["pk"],
         "meta_launch_url": ctx.public_url("cmp"), "policy_engine_mode": "any",
     }, pk="slug")
+    lock_email(c)
     return {"groups": groups, "provider": provider["pk"], "callback": callback}
+
+
+# The CMP signs in with the authorization code flow (PKCE) and keeps the session with refresh tokens
+# (scope offline_access). From 2026.x a provider accepts only the grants it lists, and one created
+# through the API without the field lists none, so no one could sign in.
+CMP_GRANT_TYPES = ("authorization_code", "refresh_token")
+
+
+def grant_types(existing: Optional[Dict[str, Any]]) -> List[str]:
+    """The grants to set: the CMP's on a new provider; on an existing one, the CMP's added to what it
+    already allows, so an upgrade takes nothing away."""
+    have = list((existing or {}).get("grant_types") or [])
+    return have + [g for g in CMP_GRANT_TYPES if g not in have]
+
+
+def lock_email(c: Client) -> None:
+    """Users may not change their own email address.
+
+    important: the CMP keys organizations by the email claim and binds each address to the account
+    it first signed in as (services/identity_binding.py). authentik's default already forbids the
+    change; it is set explicitly so an install never depends on that default, and read back.
+    """
+    c.patch("/admin/settings/", {"default_user_change_email": False})
+    settings = c.get("/admin/settings/") or {}
+    if settings.get("default_user_change_email") is not False:
+        raise InstallError("authentik still lets users change their email address.",
+                           remediation="Set System > Settings > 'Allow users to change email' off, then re-run.")
 
 
 def ensure_service_token(ctx, token: str, groups: Dict[str, str]) -> str:

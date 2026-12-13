@@ -21,10 +21,11 @@ if [ "$(dpkg-query -W -f '${{Version}}' fluent-bit 2>/dev/null)" != "{ver}" ]; t
   . /etc/os-release
   echo "deb [signed-by=/usr/share/keyrings/fluentbit-keyring.gpg] https://packages.fluentbit.io/ubuntu/${{UBUNTU_CODENAME:-$VERSION_CODENAME}} ${{UBUNTU_CODENAME:-$VERSION_CODENAME}} main" > /etc/apt/sources.list.d/fluent-bit.list
   for i in 1 2 3 4 5; do
-    apt-get update -q && apt-get install -y -q --allow-downgrades "fluent-bit={ver}" && break
+    apt-get update -q && apt-get install -y -q --allow-downgrades --allow-change-held-packages "fluent-bit={ver}" && break
     sleep $((i * 5))
   done
   apt-mark hold fluent-bit >/dev/null
+  echo "orcastra: fluent-bit {ver} installed"
 fi
 dpkg -s fluent-bit >/dev/null
 install -d -m 0750 /var/lib/fluent-bit/storage
@@ -55,8 +56,9 @@ def parsers(current: str) -> str:
 
 def run(ctx) -> None:
     r = ctx.remote("vault")
-    r.run(_INSTALL.format(ver=T.PINS["fluentbit_apt"]), what="install Fluent Bit", timeout=1200)
-    changed = False
+    out = r.run(_INSTALL.format(ver=T.PINS["fluentbit_apt"]), what="install Fluent Bit", timeout=1200).out
+    # A new package does not replace the running binary until the service restarts.
+    changed = "orcastra: fluent-bit" in (out or "")
     ca = pki.read(f"{ctx.pki_dir}/root-ca.pem")
     for path, body, mode in ((CA_PATH, ca, "0644"), ("/etc/fluent-bit/fluent-bit.conf", conf(ctx), "0600")):
         if not r.same_content(path, body):

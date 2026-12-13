@@ -544,3 +544,205 @@ class KeepRunningRelease(unittest.TestCase):
     def test_latest_is_the_stable_release(self):
         self.assertEqual(T.CMP_LATEST, "1.0.2")
         self.assertNotIn("-RC", T.CMP_LATEST)
+
+
+class AuthentikUpgradeSteps(unittest.TestCase):
+    """authentik is taken one release series at a time, each at its newest patch."""
+
+    def setUp(self):
+        from orcastra_full_install.phases import p10_authentik
+        self.steps = p10_authentik.upgrade_steps
+
+    def test_a_fresh_install_goes_straight_to_the_pin(self):
+        self.assertEqual(self.steps(None, "2026.8.7"), ["2026.8.7"])
+
+    def test_the_old_pin_steps_through_every_series(self):
+        self.assertEqual(self.steps("2025.10.3", "2026.8.7"),
+                         ["2025.12.6", "2026.2.7", "2026.5.10", "2026.8.7"])
+
+    def test_a_middle_series_skips_what_it_already_passed(self):
+        self.assertEqual(self.steps("2026.2.1", "2026.8.7"), ["2026.5.10", "2026.8.7"])
+
+    def test_a_patch_within_the_series_is_one_step(self):
+        self.assertEqual(self.steps("2026.8.2", "2026.8.7"), ["2026.8.7"])
+        self.assertEqual(self.steps("2026.8.7", "2026.8.7"), ["2026.8.7"])
+
+    def test_a_downgrade_or_an_unknown_older_series_is_refused(self):
+        from orcastra_core.errors import InstallError
+        with self.assertRaises(InstallError):
+            self.steps("2026.11.0", "2026.8.7")
+        with self.assertRaises(InstallError):
+            self.steps("2025.8.1", "2026.8.7")
+        with self.assertRaises(InstallError):
+            self.steps("garbage", "2026.8.7")
+
+
+class VaultTls(unittest.TestCase):
+    """Vault listens on TLS from its own CA once the CMP release can verify it, and only then."""
+
+    def test_the_gate_follows_the_cmp_release(self):
+        from orcastra_full_install import topology as T
+        self.assertFalse(T.cmp_trusts_vault_tls("1.0.2"))
+        self.assertFalse(T.cmp_trusts_vault_tls("1.0.3-RC1"))
+        self.assertTrue(T.cmp_trusts_vault_tls("1.0.3"))
+        self.assertTrue(T.cmp_trusts_vault_tls("1.1.0"))
+        self.assertEqual(T.cmp_trusts_vault_tls("latest"), T.cmp_trusts_vault_tls(T.CMP_LATEST))
+
+    def test_the_listener_matches_the_gate(self):
+        from orcastra_full_install.phases import p09_vault
+        tls = p09_vault.render_hcl("10.77.0.11", True)
+        self.assertIn('api_addr      = "https://10.77.0.11:8200"', tls)
+        self.assertIn('tls_cert_file   = "/opt/vault/tls/vault.pem"', tls)
+        self.assertIn('tls_min_version = "tls12"', tls)
+        self.assertNotIn("tls_disable", tls)
+        plain = p09_vault.render_hcl("10.77.0.11", False)
+        self.assertIn("tls_disable     = 1", plain)
+        self.assertIn('api_addr      = "http://10.77.0.11:8200"', plain)
+
+    def test_the_cmp_env_follows_the_gate(self):
+        from _fakes import FakeCtx
+        for version, scheme, cacert in (("1.0.2", "http", ""), ("1.0.3", "https", "/app/config/vault-ca.pem")):
+            ctx = FakeCtx(values={"CMP_VERSION": version})
+            ctx.sizes = {"cmp": {"cpu": 2, "mem": 4}}
+            ctx.issuer = "http://192.0.2.10:9000/application/o/orcastra-dashboard/"
+            for key in ("cmp_postgres_password", "vault_dashboard_token", "cmp_redis_encryption_key", "cmp_secret_key",
+                        "oidc_client_id", "oidc_client_secret", "authentik_api_token", "cmp_nextauth_secret",
+                        "fluentbit_password"):
+                ctx.secrets.data[key] = "x"
+            out = cmp_render.overrides(ctx)
+            self.assertEqual(out["VAULT_ADDR"], f"{scheme}://{IPS['vault']}:8200")
+            self.assertEqual(out["VAULT_CACERT"], cacert)
+
+    def test_the_client_speaks_the_listener_the_state_records(self):
+        from _fakes import FakeCtx
+        from orcastra_full_install import vault_api
+        ctx = FakeCtx()
+        ctx.path = lambda *parts: "/".join(("/var/lib/orcastra",) + parts)
+        self.assertEqual(vault_api.address(ctx), f"http://{IPS['vault']}:8200")
+        ctx.state.set_artifact("vault_tls", True)
+        self.assertEqual(vault_api.address(ctx), f"https://{IPS['vault']}:8200")
+        self.assertEqual(vault_api.tls_ca_path(ctx), "/var/lib/orcastra/pki/vault/ca.pem")
+
+
+class PinDrift(unittest.TestCase):
+    """A newer installer upgrades what an earlier one deployed, instead of skipping finished phases."""
+
+    def _ctx(self, pins=None, vault_tls=None, version="1.0.2", done=("vault", "authentik", "opensearch", "vault-logging", "cmp")):
+        from _fakes import FakeCtx, FakeState
+        artifacts = {"instances": ["orca-vault"]}
+        if pins is not None:
+            artifacts["pins"] = pins
+        if vault_tls is not None:
+            artifacts["vault_tls"] = vault_tls
+        ctx = FakeCtx(values={"CMP_VERSION": version})
+        ctx.state = FakeState(artifacts=artifacts, phases={p: "done" for p in done})
+        ctx.state.set_phase = lambda name, status: ctx.state.phases.__setitem__(name, status)
+        return ctx
+
+    def test_a_deployment_from_before_the_record_reopens_every_pinned_phase_once(self):
+        from orcastra_full_install import drift
+        ctx = self._ctx()
+        reopened = drift.reopen(ctx)
+        self.assertEqual([p for p, _, _ in reopened], ["vault", "authentik", "opensearch", "vault-logging"])
+        self.assertTrue(all(have is None for _, have, _ in reopened))
+        self.assertEqual(ctx.state.phases["authentik"], "pending")
+        self.assertEqual(ctx.state.phases["cmp"], "done", "the CMP release is the upgrade guide's, not this")
+        for phase, _, _ in reopened:
+            drift.record(ctx, phase)
+        self.assertEqual(ctx.state.artifact("pins"), {k: T.PINS[k] for k, _ in drift.OWNERS})
+        ctx.state.phases.update({p: "done" for p, _, _ in reopened})
+        self.assertEqual(drift.reopen(ctx), [], "the next run finds nothing to upgrade")
+
+    def test_only_the_component_whose_pin_moved_is_reopened(self):
+        from orcastra_full_install import drift
+        pins = {k: T.PINS[k] for k, _ in drift.OWNERS}
+        pins["authentik"] = "2026.5.10"
+        ctx = self._ctx(pins=pins)
+        self.assertEqual(drift.reopen(ctx), [("authentik", "2026.5.10", T.PINS["authentik"])])
+        self.assertEqual(ctx.state.phases["vault"], "done")
+
+    def test_a_phase_not_yet_finished_is_left_to_the_normal_order(self):
+        from orcastra_full_install import drift
+        ctx = self._ctx(done=("vault",))
+        self.assertEqual([p for p, _, _ in drift.reopen(ctx)], ["vault"])
+
+    def test_vault_turns_tls_on_once_the_cmp_release_verifies_it(self):
+        from orcastra_full_install import drift
+        pins = {k: T.PINS[k] for k, _ in drift.OWNERS}
+        self.assertEqual(drift.reopen(self._ctx(pins=pins, vault_tls=False, version="1.0.2")), [])
+        ctx = self._ctx(pins=pins, vault_tls=False, version="1.0.3")
+        self.assertEqual(drift.reopen(ctx), [("vault", "http", "https")])
+        self.assertEqual(ctx.state.phases["vault"], "pending")
+        self.assertEqual(drift.reopen(self._ctx(pins=pins, vault_tls=True, version="1.0.3")), [])
+
+    def test_a_dry_run_reports_and_changes_nothing(self):
+        from orcastra_full_install import drift
+        ctx = self._ctx()
+        self.assertTrue(drift.reopen(ctx, apply=False))
+        self.assertTrue(all(s == "done" for s in ctx.state.phases.values()))
+
+    def test_no_deployment_no_drift(self):
+        from orcastra_full_install import drift
+        ctx = self._ctx()
+        ctx.state.artifacts.pop("instances")
+        self.assertEqual(drift.reopen(ctx), [])
+
+
+class GuideImagesFollowThePins(unittest.TestCase):
+    """The compose the installer renders comes from the guide; a pin the guide does not carry is a
+    pin the deployment never gets, while the run reports it as installed."""
+
+    def test_the_opensearch_compose_runs_the_pinned_release(self):
+        import re
+        from orcastra_full_install import os_render
+        text = os_render.compose(2)
+        self.assertEqual(set(re.findall(r"opensearchproject/opensearch:([0-9.]+)", text)), {T.PINS["opensearch"]})
+        self.assertEqual(set(re.findall(r"opensearchproject/opensearch-dashboards:([0-9.]+)", text)),
+                         {T.PINS["opensearch_dashboards"]})
+        self.assertIn(T.PINS["opensearch"], os_render.IMAGE)
+        self.assertIn(T.PINS["opensearch_dashboards"], os_render.DASHBOARDS_IMAGE)
+
+    def test_no_guide_block_names_another_opensearch_release(self):
+        import re
+        from orcastra_full_install import _blocks
+        for name in dir(_blocks):
+            text = getattr(_blocks, name)
+            if isinstance(text, str):
+                for repo, tag in re.findall(r"opensearchproject/([a-z-]+):([0-9.]+)", text):
+                    pin = T.PINS["opensearch_dashboards" if repo == "opensearch-dashboards" else "opensearch"]
+                    self.assertEqual(tag, pin, f"{name} names {repo}:{tag}")
+
+
+class ProviderGrantTypes(unittest.TestCase):
+    """authentik 2026.x accepts only the grants a provider lists; one created without them lists none."""
+
+    def test_a_new_provider_lists_exactly_what_the_cmp_uses(self):
+        self.assertEqual(authentik_api.grant_types(None), ["authorization_code", "refresh_token"])
+        self.assertEqual(authentik_api.grant_types({"grant_types": []}), ["authorization_code", "refresh_token"])
+
+    def test_an_upgraded_provider_keeps_what_it_allowed(self):
+        self.assertEqual(authentik_api.grant_types({"grant_types": ["authorization_code", "implicit"]}),
+                         ["authorization_code", "implicit", "refresh_token"])
+
+
+class AuthorizeAnswer(unittest.TestCase):
+    """verify follows the authorize redirect: a refusal comes straight back with error=."""
+
+    def _opener(self, status, location):
+        import urllib.error
+
+        class Opener:
+            def open(self, url, timeout=None):
+                raise urllib.error.HTTPError(url, status, "redirect", {"Location": location}, None)
+        return Opener()
+
+    def test_a_login_flow_is_a_pass(self):
+        from orcastra_full_install import verify_app
+        answer = verify_app.authorize_answer(self._opener(302, "/if/flow/default-authentication-flow/?next=%2F"), "http://x/authorize")
+        self.assertTrue(answer.startswith("login"), answer)
+
+    def test_an_error_sent_back_to_the_cmp_is_a_refusal(self):
+        from orcastra_full_install import verify_app
+        back = "http://192.0.2.10:4321/api/auth/callback/authentik?error=invalid_request&error_description=Invalid+grant_type"
+        answer = verify_app.authorize_answer(self._opener(302, back), "http://x/authorize")
+        self.assertTrue(answer.startswith("refused: invalid_request"), answer)

@@ -1,7 +1,7 @@
-# Managed by orcastra-full. Upstream Authentik compose for the pinned version
-# (https://version-2025-10.goauthentik.io/docker-compose.yml) with three changes:
-# the image tag is pinned, only the HTTP port is published, and the worker gets no
-# Docker socket (it does not manage outposts here) and runs as the default user.
+# Managed by orcastra-full. Upstream authentik compose for the pinned series
+# (https://goauthentik.io/version/2026.8/lifecycle/container/compose.yml) with four changes:
+# the images are pinned (postgres by digest), only the HTTP port is published, and the worker
+# gets no Docker socket (it does not manage outposts here) and runs as the default user.
 services:
   postgresql:
     env_file:
@@ -18,7 +18,7 @@ services:
       - CMD-SHELL
       - pg_isready -d $${POSTGRES_DB} -U $${POSTGRES_USER}
       timeout: 5s
-    image: docker.io/library/postgres:16-alpine
+    image: docker.io/library/postgres:16.16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
     restart: unless-stopped
     volumes:
     - database:/var/lib/postgresql/data
@@ -39,8 +39,9 @@ services:
     ports:
     - ${COMPOSE_PORT_HTTP:-9000}:9000
     restart: unless-stopped
+    shm_size: 512mb
     volumes:
-    - ./media:/media
+    - ./data:/data
     - ./custom-templates:/templates
   worker:
     command: worker
@@ -57,8 +58,9 @@ services:
       AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY:?secret key required}
     image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:?AUTHENTIK_TAG is required}
     restart: unless-stopped
+    shm_size: 512mb
     volumes:
-    - ./media:/media
+    - ./data:/data
     - ./certs:/certs
     - ./custom-templates:/templates
 volumes:

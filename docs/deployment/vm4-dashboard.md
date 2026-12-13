@@ -286,9 +286,19 @@ lose data rather than features.
 
       # Fluent Bit Log Collector (Sidecar)
       fluent-bit:
-        image: fluent/fluent-bit:4.2.2-debug
+        image: fluent/fluent-bit:5.2.1@sha256:8db4e4fc1009fd6dabac7e6a3366ad006ca0c3a140ea938db79044d52964943d
         container_name: ${CONTAINER_PREFIX:-orcastra-dashboard}-fluent-bit
         restart: always
+        # The release image is distroless: no shell, no curl. It runs as root only to read the
+        # root-owned container logs, so every capability is dropped and the root filesystem is
+        # read-only; the buffers live on the data volume.
+        read_only: true
+        cap_drop:
+          - ALL
+        security_opt:
+          - no-new-privileges:true
+        tmpfs:
+          - /tmp:mode=1777,size=16m
         volumes:
           - ./config/fluent-bit/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
           - ./config/fluent-bit/parsers.conf:/fluent-bit/etc/parsers.conf:ro
@@ -308,14 +318,8 @@ lose data rather than features.
         depends_on:
           - backend
           - frontend
-        healthcheck:
-          # /api/v1/health turns red when HC_Errors_Count or HC_Retry_Failure_Count is exceeded.
-          # Combined with restart:always this surfaces shipping failures to Docker, not just HTTP 200.
-          test: ["CMD", "curl", "-sf", "http://127.0.0.1:2020/api/v1/health"]
-          interval: 30s
-          timeout: 10s
-          retries: 3
-          start_period: 30s
+        # No container healthcheck: the image has no client to run one. The dashboard's Host
+        # Health reads Fluent Bit's own counters on :2020 instead.
 
       # Watchdog that restarts containers Docker has marked unhealthy.
       #
@@ -727,7 +731,10 @@ INTERNAL_BACKEND_URL=http://backend:4050
 
 # === Vault (VM 2) ===
 VAULT_ENABLED=true
-VAULT_ADDR=http://<VM2_IP>:8200
+# https with the CA from the Vault guide, copied to config/vault-ca.pem (CMP 1.0.3 and later).
+# An older release cannot verify it: use http:// and leave VAULT_CACERT empty.
+VAULT_ADDR=https://<VM2_IP>:8200
+VAULT_CACERT=/app/config/vault-ca.pem
 VAULT_TOKEN=<DASHBOARD_TOKEN_FROM_VM2>
 VAULT_PKI_ROLE=lxd
 

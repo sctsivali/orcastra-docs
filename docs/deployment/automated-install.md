@@ -139,9 +139,9 @@ graph LR
 
 | Instance | Runs |
 |---|---|
-| `orca-vault` | Vault 1.21 from the HashiCorp apt repository, integrated raft storage, and Fluent Bit 4.2 shipping the audit log |
-| `orca-authentik` | Authentik 2025.10.3 (server, worker, PostgreSQL) in Docker |
-| `orca-opensearch` | OpenSearch and OpenSearch Dashboards 3.5.0 in Docker |
+| `orca-vault` | Vault 2.2 from the HashiCorp apt repository, integrated raft storage, a TLS listener from its own CA once the CMP release verifies it, and Fluent Bit 5.2 shipping the audit log |
+| `orca-authentik` | Authentik 2026.8.7 (server, worker, PostgreSQL) in Docker |
+| `orca-opensearch` | OpenSearch 3.10.1 and OpenSearch Dashboards 3.10.0 in Docker |
 | `orca-cmp` | the release `docker-compose.prod.yml`: backend, frontend, PostgreSQL, Redis, Fluent Bit, autoheal |
 
 The instances live in their own LXD project and use an `orcastra` profile (root disk, NIC,
@@ -407,6 +407,15 @@ Run the same command again at any time. Finished phases are skipped, and a run t
 part way resumes where it stopped. `--repair` re-runs every phase and changes nothing when
 nothing needs changing. A newer installer also replaces the `orcastra-full` command and the
 watchdog on the host, so day-2 commands always match the installer that last ran.
+
+A newer installer also upgrades the components it pins. The run names each one it reopens
+(Vault, Authentik, OpenSearch, Fluent Bit on orca-vault) with the release it finds and the
+release it installs, and `--dry-run` lists them without changing anything. Vault gets a raft
+snapshot in `/var/lib/orcastra/backups` before its package changes; Authentik steps through every
+release series in between, with a database dump before each step. A deployment from an installer
+that did not record its releases has all four reopened once. The CMP release is not among them:
+upgrade it with the upgrade guide inside orca-cmp, and the next run of the installer turns on TLS
+for Vault once that release can verify it.
 
 The host address, the four host ports and the public domain can change: re-run with the new
 values and the installer updates the issuer, the redirect URI, the CMP URLs, the NAT rule, the

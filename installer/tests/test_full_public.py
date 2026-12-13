@@ -353,8 +353,10 @@ class TunnelConnector(unittest.TestCase):
         from orcastra_full_install.phases import p10_authentik
         ctx = FakeCtx()
         ctx.secrets.data.update({"authentik_pg_pass": "p", "authentik_secret_key": "k"})
-        env = p10_authentik._env(ctx)
+        env = p10_authentik._env(ctx, "2026.8.7")
         self.assertIn("AUTHENTIK_LISTEN__TRUSTED_PROXY_CIDRS=127.0.0.0/8,::1/128,10.77.0.14/32,10.77.0.1/32\n", env)
+        self.assertIn("AUTHENTIK_TAG=2026.8.7\n", env)
+        self.assertIn(f"AUTHENTIK_WEB__BASE_URL={ctx.public_url('authentik')}\n", env)
 
     def test_binary_is_the_pinned_release_checked_by_sha256(self):
         scripts = []

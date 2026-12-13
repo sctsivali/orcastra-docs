@@ -11,18 +11,26 @@ from . import _blocks
 from . import topology as T
 
 
+# Where p13_cmp writes the Vault CA (./config is /app/config in the backend).
+VAULT_CA_FILE = "config/vault-ca.pem"
+VAULT_CA_IN_CONTAINER = "/app/config/vault-ca.pem"
+
+
 def overrides(ctx) -> Dict[str, str]:
     s = ctx.secrets
     pg = s.get("cmp_postgres_password")
     ver = ctx.values["CMP_VERSION"]
     size = ctx.sizes["cmp"]
+    tls = T.cmp_trusts_vault_tls(ver)
     out = {
         "APP_VERSION": ver,
         "API_VERSION": ver,
         "POSTGRES_PASSWORD": pg,
         "DATABASE_URL": f"postgresql+asyncpg://orcastra:{pg}@postgres:5432/orcastra_dashboard",
         "NEXT_PUBLIC_API_URL": ctx.public_url("api"),
-        "VAULT_ADDR": f"http://{ctx.ip('vault')}:8200",
+        # https with the installer's Vault CA once the CMP release can verify it (T.VAULT_TLS_SINCE)
+        "VAULT_ADDR": f"{'https' if tls else 'http'}://{ctx.ip('vault')}:8200",
+        "VAULT_CACERT": VAULT_CA_IN_CONTAINER if tls else "",
         "VAULT_TOKEN": s.get("vault_dashboard_token"),
         "CORS_ORIGINS": ctx.public_url("cmp"),
         # only the CMP's own proxies may set client-IP headers (LXD forwards keep the real

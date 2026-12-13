@@ -18,7 +18,7 @@ from orcastra_core.proc import Proc
 from orcastra_core.prompt import Prompter, open_tty
 from orcastra_core.state import State
 
-from . import __version__
+from . import __version__, drift
 from . import config as C
 from . import topology as T
 from .context import FullContext
@@ -43,6 +43,8 @@ def build_parser() -> argparse.ArgumentParser:
     g.add_argument("--quiet", action="store_true", help="only report problems (maintain)")
     g.add_argument("--dry-run", action="store_true",
                    help="run the checks and the wizard, print the plan, change nothing")
+    g.add_argument("--no-pull", action="store_true",
+                   help="use the CMP images already loaded in orca-cmp (air-gapped hosts, release candidates)")
     lc = p.add_argument_group("phase control")
     lc.add_argument("--from", dest="from_phase", metavar="PHASE")
     lc.add_argument("--only", dest="only_phase", metavar="PHASE")
@@ -140,9 +142,14 @@ def _run_phases(ctx: FullContext) -> int:
             ctx.state.set_phase(name, "failed")
             raise
         ctx.state.set_phase(name, "done")
-        if name == "wizard" and not ctx.dry_run and ctx.state.artifact("instances"):
-            from . import maintain
-            maintain.run(ctx, quiet=True)  # a reboot since the last run may have sealed Vault
+        drift.record(ctx, name)
+        if name == "wizard" and ctx.state.artifact("instances"):
+            if not ctx.dry_run:
+                from . import maintain
+                maintain.run(ctx, quiet=True)  # a reboot since the last run may have sealed Vault
+            for phase, have, want in drift.reopen(ctx, apply=not ctx.dry_run):
+                ctx.log.info(f"{phase}: {have or 'an earlier installer'} -> {want}; "
+                             + ("this run upgrades it." if not ctx.dry_run else "a run would upgrade it."))
     if ctx.dry_run:
         ctx.log.ok("Dry run complete: nothing was created or changed.")
     return 0

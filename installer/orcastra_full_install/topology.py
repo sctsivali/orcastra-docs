@@ -21,18 +21,27 @@ IMAGE_DEFAULT = "ubuntu:24.04"
 CMP_REGISTRY_REPO = "svlct/orcastra-dashboard"   # tags backend-<version>, frontend-<version>
 
 PINS = {
-    "authentik": "2025.10.3",
-    "vault_apt": "1.21.4-1",
-    "fluentbit_apt": "4.2.8",
-    "opensearch": "3.5.0",
-    "cloudflared": "2026.10.0",
+    "authentik": "2026.8.7",
+    "vault_apt": "2.2.2-1",
+    "fluentbit_apt": "5.2.1",
+    "opensearch": "3.10.1",
+    # Dashboards ships fewer patch releases; it runs with any OpenSearch of the same minor.
+    "opensearch_dashboards": "3.10.0",
+    "cloudflared": "2026.12.0",
 }
+
+# authentik upgrades one release series at a time (docs.goauthentik.io/docs/install-config/upgrade),
+# so an existing install steps through every series between its own and the pin, each at its newest
+# patch. Oldest first; the first entry is the oldest series this installer ever deployed.
+AUTHENTIK_SERIES = ("2025.10.4", "2025.12.6", "2026.2.7", "2026.5.10", "2026.8.7")
+# From 2025.12 authentik keeps its files under /data, and the old ./media moves to ./data/media.
+AUTHENTIK_DATA_SINCE = (2025, 12)
 
 # cloudflared from the GitHub release (immutable), not Cloudflare's apt repo, which only keeps
 # the newest build, so a pin there would break the next time Cloudflare publishes
 CLOUDFLARED_DEB_SHA256 = {
-    "amd64": "9721287c28f78cb623e77c7b95a63feea87e909054d75666a0ec9eff20e5d548",
-    "arm64": "7e0d76de3858b6396bd234ae26182bee222133398667d2647b90381d00c00e98",
+    "amd64": "463f9762f77350d19cccfa2e8a518f7d69465af9532ef68427c6d1f740c5417d",
+    "arm64": "d31aef9629b7cd0157baba418cb56f62ef1100e4fca4509cbb6c84ff392f7efe",
 }
 
 # Releases this installer can deploy, newest first, each with its embedded release compose
@@ -54,6 +63,26 @@ CMP_VERSION_DEFAULT = "latest"
 
 def resolve_version(value: str) -> str:
     return CMP_LATEST if value in ("", "latest") else value
+
+
+# The first CMP release that verifies Vault's certificate against VAULT_CACERT (its backend
+# core/vault_tls.py). Vault listens on TLS only when the CMP it serves can trust it; an older
+# release keeps the private-bridge HTTP listener rather than lose Vault altogether.
+VAULT_TLS_SINCE = "1.0.3"
+
+
+def _release_key(version: str):
+    """Sortable 1.2.3 and 1.2.3-RC4: a pre-release sorts below its release."""
+    import re
+    m = re.match(r"^\s*v?(\d+)\.(\d+)\.(\d+)(?:-([A-Za-z]+)[.-]?(\d*))?", version or "")
+    if not m:
+        return (0, 0, 0), 0, 0
+    major, minor, patch, label, number = m.groups()
+    return (int(major), int(minor), int(patch)), (0 if label else 1), int(number or 0)
+
+
+def cmp_trusts_vault_tls(version: str) -> bool:
+    return _release_key(resolve_version(version)) >= _release_key(VAULT_TLS_SINCE)
 
 
 # vCPU, memory GiB, root disk GiB. "production" is the guide's recommendation

@@ -7,6 +7,7 @@ import os
 from orcastra_core.fsutil import atomic_write
 
 from .. import topology as T
+from .. import vault_api as V
 
 TITLE = "Summary"
 
@@ -24,7 +25,8 @@ def credentials_text(ctx) -> str:
         f"  user audit_viewer, password: {s.get('os_audit_viewer_password')}",
         f"CMP API                 {ctx.public_url('api')}",
         "",
-        f"Vault (private only)    http://{ctx.ip('vault')}:8200",
+        f"Vault (private only)    {V.address(ctx)}",
+        *([f"  CA for its certificate: {V.tls_ca_path(ctx)}"] if V.uses_tls(ctx) else []),
         f"  unseal keys + root token: {ctx.vault_init_path}",
         "",
         "SSH (from this host):   " + "  ".join(f"ssh {T.name(r)}" for r in T.ROLES),

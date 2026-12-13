@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 import ssl
 import urllib.error
 import urllib.request
@@ -98,6 +99,29 @@ class Client:
 
     def get(self, path: str, **kw) -> Any:
         return self.request("GET", path, **kw)[1]
+
+    def download(self, path: str, dest: str) -> int:
+        """GET a binary body straight into `dest` (created 0600). Returns the bytes written."""
+        req = urllib.request.Request(self.base + path, method="GET", headers=dict(self.headers))
+        written = 0
+        fd = os.open(dest, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        try:
+            with self._opener.open(req, timeout=max(self.timeout, 300)) as resp, os.fdopen(fd, "wb") as out:
+                fd = None
+                while True:
+                    chunk = resp.read(1 << 20)
+                    if not chunk:
+                        break
+                    out.write(chunk)
+                    written += len(chunk)
+        except urllib.error.HTTPError as exc:
+            raise HttpError(exc.code, exc.read().decode("utf-8", "replace"), self.base + path) from None
+        except (urllib.error.URLError, OSError) as exc:
+            raise HttpError(0, str(exc), self.base + path) from None
+        finally:
+            if fd is not None:
+                os.close(fd)
+        return written
 
     def post(self, path: str, body: Any = None, **kw) -> Any:
         return self.request("POST", path, body, **kw)[1]

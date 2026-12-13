@@ -142,3 +142,9 @@ class FakeCtx:
     @property
     def domain_mode(self):
         return not C.is_off(self.values.get("PUBLIC_DOMAIN"))
+
+    def public_url(self, service):
+        """The shape FullContext.public_url gives: a public hostname in domain mode, else host:port."""
+        if self.domain_mode:
+            return f"https://{service}.{self.values.get('PUBLIC_DOMAIN')}"
+        return f"http://192.0.2.10:{9000 if service == 'authentik' else 4321}"

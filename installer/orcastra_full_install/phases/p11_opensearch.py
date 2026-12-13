@@ -102,7 +102,12 @@ def run(ctx) -> None:
     compose.mark_running(ctx, "opensearch", digest)
     if not wait_until(lambda: OS.health(ctx).get("status") in ("green", "yellow"), timeout=300):
         raise InstallError("OpenSearch cluster health did not reach green/yellow.")
-    ctx.log.ok(f"OpenSearch {T.PINS['opensearch']} healthy, TLS verified against the private CA"
+    running = OS.running_release(ctx)
+    if running != T.PINS["opensearch"]:
+        raise InstallError(f"OpenSearch reports {running or 'no version'} after the deploy, not {T.PINS['opensearch']}.",
+                           remediation="Check the image lines in /opt/orcastra/opensearch/docker-compose.yml "
+                                       "on orca-opensearch, then re-run.")
+    ctx.log.ok(f"OpenSearch {running} healthy, TLS verified against the private CA"
                + (" (containers recreated for new config)" if changed else ""))
 
     applied = OS.apply_guide_objects(ctx)

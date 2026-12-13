@@ -75,13 +75,17 @@ def check_plan(ctx) -> None:
 
     from . import registry
     ver = ctx.values["CMP_VERSION"]
-    for part in ("backend", "frontend"):
+    # --no-pull deploys the images already loaded in orca-cmp; the registry is not consulted.
+    parts = () if getattr(getattr(ctx, "flags", None), "no_pull", False) else ("backend", "frontend")
+    if not parts:
+        ctx.log.info(f"--no-pull: {T.CMP_REGISTRY_REPO}:{{backend,frontend}}-{ver} must already be loaded in orca-cmp")
+    for part in parts:
         found = registry.image_exists(f"{part}-{ver}")
         if found is False:
             problems.append(f"image {T.CMP_REGISTRY_REPO}:{part}-{ver} does not exist on Docker Hub")
         elif found is None:
             ctx.log.warn(f"Could not reach Docker Hub to confirm {part}-{ver} exists (will retry at pull time).")
-    if not problems:
+    if not problems and parts:
         ctx.log.ok(f"Release images {T.CMP_REGISTRY_REPO}:{{backend,frontend}}-{ver} exist")
 
     if problems:

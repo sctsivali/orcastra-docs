@@ -15,9 +15,29 @@ POLICY_NAME = "orcastra-policy"
 TOKEN_PERIOD = "720h"
 
 
+def tls_ca_path(ctx) -> str:
+    """The CA that signed Vault's listener certificate (pki.ensure_vault), kept on this host."""
+    return ctx.path("pki", "vault", "ca.pem")
+
+
+def uses_tls(ctx) -> bool:
+    """Whether vault.hcl was last written with the TLS listener (phases/p09_vault.py records it)."""
+    return bool(ctx.state.artifact("vault_tls"))
+
+
+def address(ctx) -> str:
+    return f"{'https' if uses_tls(ctx) else 'http'}://{ctx.ip('vault')}:8200"
+
+
 def client(ctx, token: Optional[str] = None, timeout: float = 15.0) -> Client:
     headers = {"X-Vault-Token": token} if token else {}
-    return Client(f"http://{ctx.ip('vault')}:8200", headers=headers, timeout=timeout)
+    cafile = tls_ca_path(ctx) if uses_tls(ctx) else None
+    return Client(address(ctx), headers=headers, timeout=timeout, cafile=cafile)
+
+
+def raft_snapshot(ctx, root: str, dest: str) -> int:
+    """Save a raft snapshot to `dest` on this host (0600) before Vault's package changes."""
+    return client(ctx, root, timeout=300).download("/v1/sys/storage/raft/snapshot", dest)
 
 
 def seal_status(ctx) -> Dict[str, Any]:
@@ -90,9 +110,14 @@ def setup_pki(ctx, root: str) -> None:
         cert = c.post("/v1/pki/root/sign-intermediate",
                       {"csr": csr, "format": "pem_bundle", "ttl": "43800h"})["data"]["certificate"]
         c.post("/v1/pki_int/intermediate/set-signed", {"certificate": cert})
+    # Client certificates only. allow_any_name stays: the CMP names a certificate
+    # <cluster>.<ORCASTRA_DOMAIN>, and the installer leaves ORCASTRA_DOMAIN empty. Without the
+    # server flag the dashboard token cannot mint a TLS server certificate for any name, so a
+    # leaked token cannot impersonate a server that trusts this CA.
     c.post("/v1/pki_int/roles/lxd", {
         "allowed_domains": "orcastra.io,lxd.local", "allow_subdomains": True,
-        "allow_any_name": True, "max_ttl": "8760h", "key_type": "ec", "key_bits": 384})
+        "allow_any_name": True, "max_ttl": "8760h", "key_type": "ec", "key_bits": 384,
+        "server_flag": False, "client_flag": True})
 
 
 def _has_ca(c: Client, mount: str) -> bool:

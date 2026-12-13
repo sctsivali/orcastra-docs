@@ -47,6 +47,11 @@ def health(ctx) -> Dict[str, Any]:
     return client(ctx).get("/_cluster/health") or {}
 
 
+def running_release(ctx) -> str:
+    """The release the cluster reports, not the one the compose file was meant to name."""
+    return str(((client(ctx).get("/") or {}).get("version") or {}).get("number") or "")
+
+
 def ensure_fluentbit_user(ctx) -> bool:
     """Create or reset the API-managed `fluentbit` user. Skips when its password already
     works, so a re-run changes nothing."""

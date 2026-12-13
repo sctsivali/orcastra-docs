@@ -77,6 +77,38 @@ def _leaf(p: Dict[str, str], name: str, subj: str, ext: List[str]) -> None:
     os.unlink(extfile)
 
 
+VAULT_CA_SUBJ = "/O=Orcastra/OU=vault/CN=Orcastra Vault Root CA"
+VAULT_SUBJ = "/O=Orcastra/OU=vault/CN=orca-vault"
+
+
+def ensure_vault(vault_dir: str, vault_ip: str) -> Dict[str, str]:
+    """A CA of its own and the listener certificate for Vault, created once.
+
+    important: its own CA, not the logging CA and not Vault's PKI. Every OpenSearch-side key the
+    logging CA signs, and every certificate the dashboard token can mint, would otherwise be able
+    to stand in for Vault, where the unseal keys and tokens travel.
+    """
+    os.makedirs(vault_dir, mode=0o700, exist_ok=True)
+    p = {"ca": os.path.join(vault_dir, "ca.pem"), "ca_key": os.path.join(vault_dir, "ca-key.pem"),
+         "vault": os.path.join(vault_dir, "vault.pem"), "vault_key": os.path.join(vault_dir, "vault-key.pem")}
+    old = os.umask(0o077)
+    try:
+        if not os.path.exists(p["ca"]):
+            _run(["openssl", "genpkey", "-quiet", "-algorithm", "RSA", "-pkeyopt",
+                  "rsa_keygen_bits:4096", "-out", p["ca_key"]], "Vault CA key")
+            _run(["openssl", "req", "-x509", "-new", "-key", p["ca_key"], "-sha256",
+                  "-days", str(CA_DAYS), "-out", p["ca"], "-subj", VAULT_CA_SUBJ,
+                  "-addext", "basicConstraints=critical,CA:TRUE,pathlen:0",
+                  "-addext", "keyUsage=critical,keyCertSign,cRLSign"], "Vault CA cert")
+        san = ",".join(["DNS:orca-vault", "DNS:vault", "DNS:localhost", "IP:127.0.0.1", f"IP:{vault_ip}"])
+        _leaf(p, "vault", VAULT_SUBJ, ["keyUsage=critical,digitalSignature,keyEncipherment",
+                                       "extendedKeyUsage=serverAuth", f"subjectAltName={san}"])
+    finally:
+        os.umask(old)
+    os.chmod(p["ca"], 0o644)
+    return p
+
+
 def expiry(cert: str) -> str:
     cp = subprocess.run(["openssl", "x509", "-noout", "-enddate", "-in", cert],
                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
