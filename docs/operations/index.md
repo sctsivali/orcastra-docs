@@ -28,6 +28,14 @@ This section covers post-deployment operations: domain configuration, networking
 
     [:octicons-arrow-right-24: Console Links](console-links.md)
 
+-   :material-form-textbox-password:{ .lg .middle } **App Credentials for Billing Integrations**
+
+    ---
+
+    Let a billing module read the first-login credentials an app wrote in an instance, from files an Administrator allow-listed
+
+    [:octicons-arrow-right-24: App Credentials](instance-credentials.md)
+
 -   :material-robot:{ .lg .middle } **ORCA Agent Installer**
 
     ---

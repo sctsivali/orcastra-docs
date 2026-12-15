@@ -39,7 +39,7 @@ An add-on is an external application. It runs on your own infrastructure, authen
 
     ---
 
-    The eleven capabilities, which are marked, and which reach inside a guest
+    The twelve capabilities, which are marked, and which reach inside a guest
 
     [:octicons-arrow-right-24: Capabilities](capabilities.md)
 

@@ -255,6 +255,44 @@ components:
           title: External Id
       title: ConsoleTicketSubject
       type: object
+    CredentialSourceList:
+      properties:
+        sources:
+          items:
+            $ref: '#/components/schemas/CredentialSourceSummary'
+          title: Sources
+          type: array
+      required:
+      - sources
+      title: CredentialSourceList
+      type: object
+    CredentialSourceSummary:
+      properties:
+        format:
+          enum:
+          - env
+          - json
+          - ini
+          title: Format
+          type: string
+        id:
+          title: Id
+          type: string
+        keys:
+          items:
+            type: string
+          title: Keys
+          type: array
+        label:
+          title: Label
+          type: string
+      required:
+      - id
+      - label
+      - format
+      - keys
+      title: CredentialSourceSummary
+      type: object
     HTTPValidationError:
       properties:
         detail:
@@ -263,6 +301,107 @@ components:
           title: Detail
           type: array
       title: HTTPValidationError
+      type: object
+    InstanceCredentialsNotReady:
+      properties:
+        message:
+          title: Message
+          type: string
+        missing_keys:
+          anyOf:
+          - items:
+              type: string
+            type: array
+          - type: 'null'
+          description: 'For keys_missing: the configured keys not written yet'
+          title: Missing Keys
+        ready:
+          const: false
+          default: false
+          title: Ready
+          type: boolean
+        reason:
+          enum:
+          - file_missing
+          - file_incomplete
+          - keys_missing
+          - instance_not_running
+          - guest_agent_unavailable
+          title: Reason
+          type: string
+        retry_after:
+          description: Seconds to wait before asking again
+          title: Retry After
+          type: integer
+      required:
+      - reason
+      - message
+      - retry_after
+      title: InstanceCredentialsNotReady
+      type: object
+    InstanceCredentialsRequest:
+      additionalProperties: false
+      properties:
+        cluster_id:
+          description: Registered Cluster identifier
+          maxLength: 253
+          minLength: 1
+          title: Cluster Id
+          type: string
+        instance:
+          description: Instance name
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$
+          title: Instance
+          type: string
+        project:
+          default: default
+          description: LXD project name
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$
+          title: Project
+          type: string
+        source_id:
+          description: Id of a credential source an Administrator configured
+          pattern: ^[a-z0-9][a-z0-9._-]{0,62}$
+          title: Source Id
+          type: string
+      required:
+      - cluster_id
+      - instance
+      - source_id
+      title: InstanceCredentialsRequest
+      type: object
+    InstanceCredentialsResponse:
+      properties:
+        cluster_id:
+          title: Cluster Id
+          type: string
+        fields:
+          additionalProperties:
+            type: string
+          description: Each configured key and its value, as the guest wrote it
+          title: Fields
+          type: object
+        instance:
+          title: Instance
+          type: string
+        project:
+          title: Project
+          type: string
+        ready:
+          const: true
+          default: true
+          title: Ready
+          type: boolean
+        source_id:
+          title: Source Id
+          type: string
+      required:
+      - source_id
+      - cluster_id
+      - project
+      - instance
+      - fields
+      title: InstanceCredentialsResponse
       type: object
     OwnerKeyEnrollResponse:
       properties:
@@ -1763,6 +1902,94 @@ paths:
       - Integrations - Image Upload
       x-orcastra-capabilities:
       - storage.upload
+  /integrations/instance-credentials:
+    post:
+      description: 'Reads the keys of one credential source (an Administrator''s allow-list of guest files)
+        from one instance. Answers 409 with `ready: false` until the guest has written them; poll after
+        `retry_after` seconds. Requires the `instance.credentials` capability and `write` on the cluster
+        for the project.'
+      operationId: post_integrations_instance_credentials
+      parameters:
+      - in: header
+        name: X-API-Key-ID
+        required: true
+        schema:
+          title: X-Api-Key-Id
+          type: string
+      - in: header
+        name: X-API-Key-Secret
+        required: true
+        schema:
+          title: X-Api-Key-Secret
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InstanceCredentialsRequest'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstanceCredentialsResponse'
+          description: Successful Response
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstanceCredentialsNotReady'
+          description: 'Not written yet: ask again after retry_after'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security: *id001
+      summary: Read an app's generated credentials from an instance
+      tags:
+      - Integrations - External
+      x-orcastra-capabilities:
+      - instance.credentials
+  /integrations/instance-credentials/sources:
+    get:
+      description: 'The enabled credential sources: id, label, format and the keys each returns. Paths
+        are not shown. Requires the `instance.credentials` capability.'
+      operationId: get_integrations_instance_credentials_sources
+      parameters:
+      - in: header
+        name: X-API-Key-ID
+        required: true
+        schema:
+          title: X-Api-Key-Id
+          type: string
+      - in: header
+        name: X-API-Key-Secret
+        required: true
+        schema:
+          title: X-Api-Key-Secret
+          type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CredentialSourceList'
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security: *id001
+      summary: List the credential sources a key may read
+      tags:
+      - Integrations - External
+      x-orcastra-capabilities:
+      - instance.credentials
   /integrations/instances:
     get:
       description: 'A summary per instance: status, type, address and the CPU, memory and root disk it
