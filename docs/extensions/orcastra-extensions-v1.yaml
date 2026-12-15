@@ -6,14 +6,16 @@
 components:
   schemas:
     APIKeyValidateRequest:
-      description: Request to validate an API key.
+      description: Request to validate an API key. Public, so both fields are bounded.
       properties:
         api_key_id:
           description: API Key ID
+          maxLength: 128
           title: Api Key Id
           type: string
         api_key_secret:
           description: API Key Secret
+          maxLength: 512
           title: Api Key Secret
           type: string
       required:
@@ -122,6 +124,136 @@ components:
       required:
       - cluster_id
       title: ClusterPermission
+      type: object
+    ConsoleTicketRequest:
+      additionalProperties: false
+      properties:
+        cluster_id:
+          description: Registered Cluster identifier
+          maxLength: 253
+          minLength: 1
+          title: Cluster Id
+          type: string
+        console_type:
+          anyOf:
+          - enum:
+            - vga
+            - console
+            type: string
+          - type: 'null'
+          description: For kind=console only. vga is the graphical display (virtual machines), console
+            the serial console. Defaults to vga for a virtual machine and console for a container.
+          title: Console Type
+        instance:
+          description: Instance name
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$
+          title: Instance
+          type: string
+        kind:
+          description: 'console: the instance''s display or serial console; terminal: a shell inside it'
+          enum:
+          - console
+          - terminal
+          title: Kind
+          type: string
+        project:
+          default: default
+          description: LXD project name
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$
+          title: Project
+          type: string
+        session_minutes:
+          anyOf:
+          - maximum: 1440.0
+            minimum: 1.0
+            type: integer
+          - type: 'null'
+          description: How long the opened session may last. Capped at INTEGRATION_CONSOLE_SESSION_MAX_MINUTES.
+          title: Session Minutes
+        subject:
+          $ref: '#/components/schemas/ConsoleTicketSubject'
+      required:
+      - cluster_id
+      - instance
+      - kind
+      - subject
+      title: ConsoleTicketRequest
+      type: object
+    ConsoleTicketResponse:
+      properties:
+        cluster_id:
+          title: Cluster Id
+          type: string
+        console_type:
+          anyOf:
+          - enum:
+            - vga
+            - console
+            type: string
+          - type: 'null'
+          title: Console Type
+        expires_in:
+          description: Seconds the link can still be opened
+          title: Expires In
+          type: integer
+        instance:
+          title: Instance
+          type: string
+        instance_type:
+          description: virtual-machine or container
+          title: Instance Type
+          type: string
+        kind:
+          enum:
+          - console
+          - terminal
+          title: Kind
+          type: string
+        launch_url:
+          description: Send the customer's browser here. It opens once.
+          title: Launch Url
+          type: string
+        project:
+          title: Project
+          type: string
+        session_max_seconds:
+          description: The longest the opened session lasts
+          title: Session Max Seconds
+          type: integer
+      required:
+      - launch_url
+      - expires_in
+      - session_max_seconds
+      - kind
+      - cluster_id
+      - project
+      - instance
+      - instance_type
+      title: ConsoleTicketResponse
+      type: object
+    ConsoleTicketSubject:
+      additionalProperties: false
+      description: The integration's customer, recorded beside every step. At least one field.
+      properties:
+        email:
+          anyOf:
+          - maxLength: 320
+            minLength: 3
+            pattern: ^[^\s@\x00-\x1f\x7f]{1,64}@[^\s@\x00-\x1f\x7f]{1,255}$
+            type: string
+          - type: 'null'
+          description: The customer's email, as the integration knows it
+          title: Email
+        external_id:
+          anyOf:
+          - maxLength: 200
+            minLength: 1
+            pattern: ^[^\x00-\x1f\x7f]+$
+            type: string
+          - type: 'null'
+          description: The customer's id in the integration, for example a billing client id
+          title: External Id
+      title: ConsoleTicketSubject
       type: object
     HTTPValidationError:
       properties:
@@ -1145,6 +1277,50 @@ paths:
       - Integrations - External
       x-orcastra-capabilities:
       - inventory.read
+  /integrations/console-tickets:
+    post:
+      description: Returns a link that opens the console or a terminal of one instance, once, within `expires_in`
+        seconds, without a dashboard login. Requires the `console.open` capability and `write` on the
+        cluster for the project.
+      operationId: post_integrations_console_tickets
+      parameters:
+      - in: header
+        name: X-API-Key-Secret
+        required: true
+        schema:
+          title: X-Api-Key-Secret
+          type: string
+      - in: header
+        name: X-API-Key-ID
+        required: true
+        schema:
+          title: X-Api-Key-Id
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ConsoleTicketRequest'
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConsoleTicketResponse'
+          description: Successful Response
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security: *id001
+      summary: Mint a one-time console or terminal link for a customer
+      tags:
+      - Integrations - External
+      x-orcastra-capabilities:
+      - console.open
   /integrations/external/organizations/owner-keys:
     post:
       description: Authenticated as an owner key of the organization (org.sync). The body names a second

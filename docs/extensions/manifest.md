@@ -64,13 +64,13 @@ The whole document is capped at 16 KB.
 
 ## Capabilities
 
-`capabilities` is a list of one to ten names, each from the served vocabulary. Read the current
+`capabilities` is a list of one to eleven names, each from the served vocabulary. Read the current
 list from `GET /extensions/vocabulary` rather than copying it, or your form will eventually offer
 something the server refuses. Duplicates are refused rather than deduplicated.
 
-Five of them reach inside a guest and are marked on the consent screen with the server's own
-reason: `instance.exec`, `instance.files`, `desktop.view`, `desktop.input` and
-`desktop.clipboard`. Asking for one of these means the organization must already have consented to
+Six of them reach inside a guest and are marked on the consent screen with the server's own
+reason: `instance.exec`, `instance.files`, `desktop.view`, `desktop.input`,
+`desktop.clipboard` and `console.open`. Asking for one of these means the organization must already have consented to
 guest access, separately, before your installation can be created. See
 [capabilities](capabilities.md).
 

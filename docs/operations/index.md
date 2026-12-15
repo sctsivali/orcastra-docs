@@ -20,6 +20,14 @@ This section covers post-deployment operations: domain configuration, networking
 
     [:octicons-arrow-right-24: Integration Keys](integration-keys.md)
 
+-   :material-console:{ .lg .middle } **Console Links for Billing Integrations**
+
+    ---
+
+    Let a billing module open one instance's console or terminal for its customer, without a dashboard account
+
+    [:octicons-arrow-right-24: Console Links](console-links.md)
+
 -   :material-robot:{ .lg .middle } **ORCA Agent Installer**
 
     ---
