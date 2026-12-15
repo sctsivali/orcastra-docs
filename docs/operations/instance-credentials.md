@@ -23,6 +23,8 @@ Development branch after 1.0.2. Not in a release yet.
     | Keys | 1 to 20 keys to return. For `env` a variable name such as `ADMIN_PASSWORD`; for `json` a dotted path such as `admin.password`; for `ini` `section.key`, or `key` for a key outside any section |
     | Enabled | A disabled source answers as if it did not exist |
 
+    Point a source only at a regular file the app writes. LXD and Incus containers, and LXD virtual machines, refuse a named pipe, socket or device; an Incus virtual machine's agent reports a device as a regular file, so a source pointed at one would be read within the size and time limits, and it waits on a named pipe until the time limit.
+
     A deployment holds at most 50 sources. Every key that holds `instance.credentials` can list the enabled sources' id, label, format and keys (never the path), so keep customer names out of labels. **Test on an Instance** reads the file from an instance you pick and says whether every key is there. It shows the key names it found and missed, never a value.
 
 2. **A key for the integration.** In **Settings > Integrations**, create an API key, tick **`instance.credentials`**, and grant it the cluster with `write` and only the projects whose instances the integration may read. `write` is required because handing out a secret is more than reading inventory. No application type gets `instance.credentials` by default, and a key created before capabilities existed (legacy) never holds it.
@@ -106,8 +108,9 @@ Poll after `retry_after` seconds. Stop after a few minutes and tell the customer
 | `404` | `source_not_found` (no such source, or it is disabled), `instance_not_found`, or the grant to that cluster is paused |
 | `422` | A field is malformed or unknown, or `source_unreadable`: the file cannot be read as configured. Its `reason` says why: `symlink`, `not_a_file`, `too_large` (over 64 KiB), `binary`, `not_utf8`, `not_object`, `too_deep`, `not_json_number`, `value_too_long` (over 4096 characters), `value_not_printable` or `value_not_text` |
 | `429` | `rate_limited`: over the per-key or per-instance budget. Honour `Retry-After` |
-| `503` | The cluster did not answer, `budget_unavailable` (the budget cannot be counted right now, so reads are refused for safety), `busy`, or `guest_cooling_down` (see below). Honour `Retry-After` |
-| `504` | `guest_timeout`: the guest did not send the file within 15 seconds. That instance then rests for two minutes, during which reads of it answer `503 guest_cooling_down` |
+| `502` | `guest_read_failed`: the guest refused the read. Do not retry |
+| `503` | `cluster_unreachable`, `budget_unavailable` (the budget cannot be counted right now, so reads are refused for safety), `busy` (too many reads are running, `Retry-After: 5`), or `guest_cooling_down` (see below). The body's `detail.code` says which. Honour `Retry-After` |
+| `504` | `guest_timeout`: the guest did not start answering within 10 seconds, or did not send the whole file within 15. That instance then rests for two minutes on every backend worker, during which reads of it answer `503 guest_cooling_down` with the seconds left in `Retry-After`. Other instances on the same cluster are not affected |
 
 Every answer carries `Cache-Control: no-store`.
 
@@ -124,8 +127,10 @@ It lists the enabled sources with their id, label, format and keys, so an integr
 ## How the file is read
 
 - Through the cluster's file API, never by running a command in the guest, so it works on minimal images that have no shell.
-- Only a regular file. A symbolic link, a directory, a named pipe, a socket or a device is refused (`not_a_file` or `symlink`), so a source cannot be pointed at another file through a link inside the guest.
+- Only a regular file. A symbolic link, a directory, a named pipe, a socket or a device is refused (`not_a_file` or `symlink`), so a source cannot be pointed at another file through a link inside the guest. On an Incus virtual machine a named pipe answers `504 guest_timeout` instead, and a device is read as a file (see the note on sources above).
 - At most 64 KiB, within 15 seconds.
+- The same on LXD and Incus, for containers and virtual machines. A virtual machine needs its guest agent running; until it is, the answer is `409 guest_agent_unavailable`.
+- Each backend worker runs at most 8 reads at once, 2 per cluster, so with the default four workers a cluster sees at most 8 at a time. A read past that answers `503 busy`.
 - `env`: `KEY=value` lines, an optional `export`, comments, single or double quotes. Nothing is expanded, so `$HOME` stays `$HOME`.
 - `json`: the top level must be an object; a key names a string, number or boolean by its dotted path.
 - `ini`: no interpolation, so `%(name)s` stays as written.

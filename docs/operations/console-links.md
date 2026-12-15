@@ -85,7 +85,8 @@ The link opens a page with only the console: no sidebar, no dashboard menus, no 
 
 - A link opens once, within `expires_in` seconds. Opening it again, or late, says the link has been used or has expired and asks the customer to open the console again from where they started.
 - The token is in the address fragment, which browsers never send to a server, and the page removes it from the address bar and history before doing anything else.
-- Reloading the tab reconnects without a new link. Another tab or another browser needs a new link.
+- Reloading the tab reconnects without a new link. Another tab or another browser needs a new link. One link holds at most eight connections at once (two graphical displays' worth); a window past that is told the console is already open elsewhere.
+- The page never learns which cluster or project the instance is on: the browser receives only the instance name, and a connection that cannot start says so in one plain sentence.
 - Connection drops are retried automatically. When the console cannot come back, the page says why in plain words and never offers a dashboard sign-in.
 
 ## What ends a session
@@ -96,9 +97,11 @@ Every step (opening the link, each reconnect, and every 60 seconds while the con
 - the key's secret is rotated (this also voids every link and session it issued);
 - `console.open` is withdrawn, or the grant stops covering the cluster or the project;
 - the organization's paid term enters retention, or the installation is suspended;
-- the instance is deleted, or another instance now has its name (a link records which instance it was minted for, not only the name);
+- the instance is deleted, or another instance now has its name (a link records which instance it was minted for, not only the name, and checks it again every minute);
 - the instance starts migrating (when it stays in the same cluster and project, the console can reconnect once the move is over; a move to another cluster or project ends the session); or
 - the session length runs out.
+
+An operator can also end one connection from **Inventory > Sessions**. The customer is told an operator ended it. The link's session stays valid, so reloading the tab connects again; to keep the customer out, take the key's access away as above.
 
 Except for a migration or a passing outage, an ended session stays ended: giving the key its access back later does not reopen links already handed out. Revoking the key is the way to cut off every customer of an integration at once.
 
@@ -112,3 +115,11 @@ When the dashboard cannot tell customers apart (it reaches the backend without `
 | **Inventory > Sessions** | The session appears as "<customer> via <key name>", and its details show the customer, the customer ID and the key |
 
 Session audit rows carry the key's ID and its name at the time, and the subject, in their own columns (`api_key_id`, `api_key_name`, `subject_external_id`, `subject_email`), added by database migrations 049 and 050. The history keeps reading "<customer> via <key name>" after the key is renamed or deleted.
+
+Every console and terminal session record, from a link or from a signed-in person, also says why it ended (`end_reason`, database migration 052). For example `access_revoked:access_ended` when the key lost access, `access_revoked:instance_replaced` when the instance was deleted or replaced, `session_ended` when the time ran out, `terminated` when an operator ended it, and `client_closed` when the customer closed the tab. Inventory > Sessions shows it in the session's details. Sessions recorded before the upgrade have no reason.
+
+While a link's session is open, the customer's ID and email are kept encrypted with the dashboard's data key, both in the link's own records and in the live session list.
+
+## Why there is no approval step per key
+
+A signed-in administrator who opens a console in another organization's instance goes through break-glass. A console link does not, by design. The integration is opening its own customers' instances, unattended, every time a customer clicks, so a per-use approval would stop it working. The key is narrowed instead: `console.open` is never granted implicitly, the grant must name the cluster with `write` and the projects, retention and the shared `default` rule still apply, every session is recorded with the key and the customer, and revoking the key closes every open console within a minute. An organization that wants no integration consoles does not grant `console.open`.
