@@ -95,6 +95,7 @@ group is read by the Compose file; the second by the backend, which receives the
 | `RUN_MIGRATIONS` | `true` | The backend migrates the database to the release's schema when it starts. |
 | `VAULT_HOST_PORT` | `8200` | Loopback port on the host where Vault answers for init and unseal. Change it when the host already runs a Vault on 8200; the installer's `--vault-host-port` writes it. |
 | `MINI_IMAGE_REPO` | `svlct/orcastra-dashboard-mini` | Repository the backend and frontend images are pulled from (for example a private mirror). |
+| `PUBLIC_DASHBOARD_URL` | `NEXTAUTH_URL` | The address a [console link](../operations/console-links.md) from an integration key opens on. Customers who open links must reach it, and it must be `https://`. |
 | `BACKEND_MEM_LIMIT`, `BACKEND_CPUS` | `2g`, `2` | Memory and CPU limits of the backend container. |
 | `BACKEND_TMPFS_SIZE` | `256m` | Size of the backend's `/tmp` tmpfs. |
 | `POSTGRES_SHM_SIZE` | `256mb` | Shared memory of the PostgreSQL container. |
@@ -105,6 +106,9 @@ group is read by the Compose file; the second by the backend, which receives the
 | `CLIENT_CERT_CN_SUFFIX` | `users.orcastra.internal` | Suffix of the common name of issued certificates, and the domain of the email a first Administrator gets when enrolled without one. |
 | `RELEASE_CHECK_ENABLED` | `true` | Reads the public Mini release manifest and tells Administrators about newer or deprecated releases. |
 | `RELEASE_FEED_URL` | (empty) | An `https` mirror of the release manifest. Empty reads the published Mini manifest. |
+| `INTEGRATION_CONSOLE_LAUNCH_TTL_SECONDS` | `60` | Seconds a console link can wait before it is opened (10 to 300). |
+| `INTEGRATION_CONSOLE_SESSION_MAX_MINUTES` | `240` | The longest session one console link opens, in minutes (5 to 1440). |
+| `INTEGRATION_CREDENTIALS_READS_PER_KEY_PER_MINUTE`, `INTEGRATION_CREDENTIALS_READS_PER_INSTANCE_PER_MINUTE` | `60`, `12` | [App credential](../operations/instance-credentials.md) reads per minute for one integration key (1 to 600) and for one instance (1 to 120). |
 
 The Compose file fixes `ORCASTRA_EDITION=mini`, `AUTH_ENABLED=true`, `VAULT_ENABLED=true`, and the
 Redis settings for the backend; `.env` does not change them.

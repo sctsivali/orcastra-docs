@@ -6,13 +6,18 @@ This is meant for a billing or client-area module (WHMCS, for example) that alre
 
 ## Availability
 
-CMP 1.1.0 and later.
+CMP 1.1.0 and later, and Orcastra Mini 1.1.0 and later.
 
 ---
 
 ## What the operator sets up
 
 1. **The dashboard address.** Links point at the dashboard, so the backend must know its public address. `PUBLIC_DASHBOARD_URL` sets it; when it is empty the backend uses `NEXTAUTH_URL`. A public address must be `https://`, because the page sends the link's token to the server. Plain `http://` works only for `localhost`, for an address literal that only your network reaches (a private LAN address or a Tailscale `100.x` address), or with `DEBUG`; such links open only inside that network. Without a usable address, asking for a link answers `503` with `console_links_not_configured`.
+
+    On Orcastra Mini the link opens on the nginx HTTPS port, so the customers who open links must
+    reach that port. nginx asks every browser for a client certificate without requiring one: a
+    customer whose browser holds client certificates may be asked to pick one, and choosing none
+    opens the console.
 2. **A key for the integration.** In **Settings > Integrations**, create an API key, tick **`console.open`**, and grant it the cluster with at least `write` and only the projects whose instances the integration may open. No application type gets `console.open` by default, and a key created before capabilities existed (legacy) never holds it.
 3. **Optional limits** in the backend environment:
 

@@ -6,7 +6,7 @@ This is meant for a billing or client-area module (WHMCS, for example) that sell
 
 ## Availability
 
-CMP 1.1.0 and later.
+CMP 1.1.0 and later, and Orcastra Mini 1.1.0 and later.
 
 ---
 

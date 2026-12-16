@@ -161,6 +161,10 @@ services:
       - CORS_ORIGINS=${CORS_ORIGINS}
       # The address integrators reach: the add-on API document's servers entry and webhook source.
       - PUBLIC_API_BASE_URL=${NEXTAUTH_URL}
+      # The address a console link from an integration key opens on (POST
+      # /integrations/console-tickets). Defaults to the address operators sign in on; customers
+      # who open a link must reach it. Empty, every console link request answers 503.
+      - PUBLIC_DASHBOARD_URL=${PUBLIC_DASHBOARD_URL:-${NEXTAUTH_URL}}
       - ORCASTRA_DOMAIN=${ORCASTRA_DOMAIN:-orcastra.io}
     volumes:
       # Only config/backend: the rest of config/ (nginx's key, vault.hcl) stays out of the backend.
@@ -296,7 +300,10 @@ cat > config/nginx/mini.conf <<'EOF'
 #   everything else frontend, which proxies the rest of /api/v1 with the session
 #
 # The certificate headers are always overwritten from the TLS layer, and every hop to the
-# frontend or backend carries the proxy secret: a header a browser sends never counts.
+# frontend or backend carries the proxy secret: a header a browser sends never counts. The same
+# goes for the client address: X-Real-IP, X-Forwarded-For and X-Orcastra-Client-IP carry nginx's
+# view, and CF-Connecting-IP, True-Client-IP and Forwarded are dropped, because the backend reads
+# them first on the hops that reach it straight from here (sockets, sign-in, MCP).
 
 map $http_upgrade $connection_upgrade {
     default upgrade;
@@ -374,6 +381,9 @@ server {
         proxy_set_header X-SSL-Client-S-DN    $ssl_client_s_dn;
         proxy_set_header X-Auth-Proxy-Secret  "${AUTH_PROXY_SECRET}";
         proxy_set_header X-Orcastra-Proxy-Auth "";
+        proxy_set_header CF-Connecting-IP "";
+        proxy_set_header True-Client-IP "";
+        proxy_set_header Forwarded "";
 
         proxy_set_header Host               $http_host;
         proxy_set_header X-Real-IP          $remote_addr;
@@ -394,6 +404,9 @@ server {
         proxy_set_header X-SSL-Client-S-DN    "";
         proxy_set_header X-Auth-Proxy-Secret  "";
         proxy_set_header X-Orcastra-Proxy-Auth "";
+        proxy_set_header CF-Connecting-IP "";
+        proxy_set_header True-Client-IP "";
+        proxy_set_header Forwarded "";
 
         proxy_set_header Host               $http_host;
         proxy_set_header X-Real-IP          $remote_addr;
@@ -417,6 +430,9 @@ server {
         proxy_set_header X-SSL-Client-S-DN   $ssl_client_s_dn;
         proxy_set_header X-Auth-Proxy-Secret "${AUTH_PROXY_SECRET}";
         proxy_set_header X-Orcastra-Proxy-Auth "";
+        proxy_set_header CF-Connecting-IP "";
+        proxy_set_header True-Client-IP "";
+        proxy_set_header Forwarded "";
 
         # Host with its port, so redirects and sign-in callbacks keep the published port.
         proxy_set_header Host               $http_host;
