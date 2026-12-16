@@ -2,7 +2,7 @@
 0600). Existing files are backed up first; .env keeps any VAULT_TOKEN from a prior run."""
 import os
 
-from .. import templates
+from .. import templates, vault_http
 from orcastra_core.errors import InstallError
 from orcastra_core.fsutil import atomic_write, ensure_dir
 
@@ -20,7 +20,7 @@ def run(ctx):
     atomic_write(ctx, ctx.vault_hcl_path, templates.vault_hcl(), mode=0o644)
 
     env_text = templates.render_env(_env_values(ctx))
-    vport = int(getattr(ctx.flags, "vault_host_port", None) or 8200)
+    vport = vault_http.port(ctx)
     if vport != 8200:
         # The compose file publishes Vault on ${VAULT_HOST_PORT:-8200}; only a non-default port is written.
         env_text = env_text.rstrip("\n") + f"\n\n# Vault's loopback port on this host\nVAULT_HOST_PORT={vport}\n"

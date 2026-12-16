@@ -126,6 +126,18 @@ class AnswerFileMerge(unittest.TestCase):
         self.assertEqual(f.https_port, 8443)
         self.assertEqual(f.container_prefix, "acme")
 
+    def test_no_vault_port_flag_leaves_the_port_to_the_deployment(self):
+        # An upgrade or repair run without --vault-host-port must reach Vault on the port the
+        # deployment's .env names (vault_http.port), never on a default the flag carries.
+        f = self._flags(["--upgrade"])
+        merge_answers(f, {})
+        self.assertIsNone(f.vault_host_port)
+
+    def test_an_answer_file_vault_port_is_a_number(self):
+        f = self._flags([])
+        merge_answers(f, {"VAULT_HOST_PORT": "18201"})
+        self.assertEqual(f.vault_host_port, 18201)
+
     def test_answer_bool(self):
         f = self._flags([])
         merge_answers(f, {"CONVENIENCE": "true"})

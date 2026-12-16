@@ -6,6 +6,8 @@ import shutil
 from orcastra_core.errors import PreflightError
 from orcastra_core.netutil import tcp_port_free
 
+from .. import vault_http
+
 TITLE = "Preflight checks"
 
 
@@ -133,7 +135,7 @@ def run(ctx):
             "in use by this deployment" if rows_owner else "in use",
             None if rows_owner else f"Free the port or pass --https-port. Inspect with: ss -ltnp | grep :{port}")
 
-    vport = int(getattr(ctx.flags, "vault_host_port", None) or 8200)
+    vport = vault_http.port(ctx)
     if tcp_port_free("127.0.0.1", vport):
         add(f"Vault loopback {vport}", "PASS", "free")
     else:

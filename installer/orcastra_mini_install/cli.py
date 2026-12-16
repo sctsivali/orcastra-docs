@@ -31,7 +31,6 @@ VALUE_DEFAULTS = {
     "unseal_threshold": 3,
     "admin_cn": "admin",
     "https_bind": "0.0.0.0",
-    "vault_host_port": 8200,
     "uploads_dir": "/var/orcastra/uploads",
 }
 INT_FLAGS = {"https_port", "client_cert_ttl_days", "jwt_ttl_seconds", "ca_ttl_hours",
@@ -137,6 +136,11 @@ def merge_answers(flags, answers: dict):
                 setattr(flags, dest, int(val) if dest in INT_FLAGS else val)
             else:
                 setattr(flags, dest, default)
+    # important: no default for the Vault port. Without the flag or an answer, vault_http.port reads
+    # VAULT_HOST_PORT from the deployment's .env; a default here would send an upgrade's unseal keys
+    # to whatever answers on 8200, which is the Vault the operator moved away from.
+    if getattr(flags, "vault_host_port", None) is None and "VAULT_HOST_PORT" in answers:
+        flags.vault_host_port = int(answers["VAULT_HOST_PORT"])
     # host + tri-state host_is_ip
     if flags.host is None and "HOST" in answers:
         flags.host = answers["HOST"]
