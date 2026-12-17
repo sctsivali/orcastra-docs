@@ -763,7 +763,13 @@ FORWARD_CLIENT_IP_HEADERS=true
 # enforce: only scripts with the page's nonce run. report-only while a proxy feature that
 # injects scripts (Cloudflare Rocket Loader, email obfuscation) is still on.
 CSP_SCRIPT_POLICY=enforce
+# The headers the dashboard reads the browser's address from, first match wins. List only the
+# header your edge sets and overwrites on every request: a header the edge passes through is
+# one the client chooses, and the address also appears in each user's sign-in history.
 TRUSTED_CLIENT_IP_HEADERS=cf-connecting-ip,true-client-ip,cf-connecting-ipv6,x-forwarded-for,x-real-ip
+# Days each account's sign-in history (Settings > Account) is kept: time, browser and, with
+# FORWARD_CLIENT_IP_HEADERS behind a trusted proxy, address. Pruned daily.
+ACCOUNT_SIGN_IN_RETENTION_DAYS=365
 REDIS_ENCRYPTION_ENABLED=true
 REDIS_ENCRYPTION_KEY=<GENERATED_FERNET_KEY>
 SECRET_KEY=<GENERATED_HEX_KEY>
