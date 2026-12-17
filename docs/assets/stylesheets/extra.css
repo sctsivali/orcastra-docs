@@ -236,6 +236,12 @@
   margin: 0 0 0.6rem 1rem;
 }
 
+/* The button takes the primary colour, a dark grey that disappears on the dark scheme. */
+[data-md-color-scheme="slate"] .md-typeset .orcastra-pdf-btn {
+  color: var(--orcastra-link-color);
+  border-color: currentColor;
+}
+
 /* ===========================================================================
    Print rules for the combined print-site page (#print-site-page).
    Without these, wide Mermaid SVGs, tables, and code lines overflow the
