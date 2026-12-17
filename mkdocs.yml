@@ -72,6 +72,9 @@ plugins:
   # kept out of the nav so it is not user-facing (the real download is a button).
   - print-site:
       add_to_navigation: false
+      # A form that opens GitHub is no use on paper.
+      exclude:
+        - support/*
 
 # =============================================================================
 # Markdown Extensions
@@ -130,6 +133,9 @@ extra:
 
 extra_css:
   - assets/stylesheets/extra.css
+
+extra_javascript:
+  - assets/javascripts/report-issue.js
 
 # =============================================================================
 # Navigation
@@ -195,3 +201,5 @@ nav:
       - System Components: architecture/components.md
       - Security Model: architecture/security.md
       - Logging Pipeline: architecture/logging.md
+  - Support:
+      - Report an Issue: support/report-an-issue.md

@@ -111,6 +111,99 @@
   color: var(--orcastra-link-hover) !important;
 }
 
+.md-feedback {
+  margin-top: 2rem;
+  padding: 1rem 0;
+  border-top: 1px solid var(--md-default-fg-color--lightest);
+}
+
+.md-feedback p {
+  font-size: 0.8rem;
+}
+
+.md-feedback a {
+  font-weight: 600;
+}
+
+/* Report an Issue form (support/report-an-issue.md) */
+.orcastra-report {
+  max-width: 40rem;
+  margin: 1.5rem 0;
+}
+
+.orcastra-report fieldset {
+  margin: 0 0 1.25rem;
+  padding: 0;
+  border: 0;
+}
+
+.orcastra-report legend {
+  margin-bottom: 0.5rem;
+  font-weight: 700;
+}
+
+.orcastra-report__kind {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  margin-bottom: 0.4rem;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--md-default-fg-color--lightest);
+  border-radius: 0.2rem;
+  cursor: pointer;
+}
+
+.orcastra-report__kind:has(input:checked) {
+  border-color: var(--md-accent-fg-color);
+}
+
+.orcastra-report__kind input {
+  margin-top: 0.25rem;
+}
+
+.orcastra-report__field {
+  margin-bottom: 1rem;
+}
+
+.orcastra-report__field label {
+  display: block;
+  margin-bottom: 0.25rem;
+  font-weight: 700;
+}
+
+.orcastra-report__field input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 0.45rem 0.6rem;
+  color: var(--md-default-fg-color);
+  background: var(--md-default-bg-color);
+  border: 1px solid var(--md-default-fg-color--lighter);
+  border-radius: 0.2rem;
+  font: inherit;
+}
+
+.orcastra-report__field input:focus-visible,
+.orcastra-report__kind input:focus-visible {
+  outline: 2px solid var(--md-accent-fg-color);
+  outline-offset: 2px;
+}
+
+.orcastra-report__hint {
+  margin: 0.3rem 0 0;
+  color: var(--orcastra-muted);
+  font-size: 0.75rem;
+}
+
+.orcastra-report__error {
+  margin: 0.5rem 0 0;
+  color: #b3261e;
+  font-weight: 700;
+}
+
+[data-md-color-scheme="slate"] .orcastra-report__error {
+  color: #ffb4ab;
+}
+
 /* Variable table styling */
 .md-typeset table:not([class]) th {
   min-width: 6rem;
