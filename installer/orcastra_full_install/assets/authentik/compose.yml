@@ -1,9 +1,15 @@
 # Managed by orcastra-full. Upstream authentik compose for the pinned series
-# (https://goauthentik.io/version/2026.8/lifecycle/container/compose.yml) with four changes:
-# the images are pinned (postgres by digest), only the HTTP port is published, and the worker
-# gets no Docker socket (it does not manage outposts here) and runs as the default user.
+# (https://goauthentik.io/version/2026.8/lifecycle/container/compose.yml) with five changes:
+# the images are pinned (postgres by digest), only the HTTP port is published, the worker
+# gets no Docker socket (it does not manage outposts here) and runs as the default user, and
+# postgres logs errors tersely: at the default verbosity its DETAIL lines repeat the failing
+# key or row (user emails) into a log that Fluent Bit ships with every other container's.
 services:
   postgresql:
+    command:
+    - postgres
+    - -c
+    - log_error_verbosity=terse
     env_file:
     - .env
     environment:

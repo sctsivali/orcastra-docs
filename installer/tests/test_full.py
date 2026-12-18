@@ -746,3 +746,15 @@ class AuthorizeAnswer(unittest.TestCase):
         back = "http://192.0.2.10:4321/api/auth/callback/authentik?error=invalid_request&error_description=Invalid+grant_type"
         answer = verify_app.authorize_answer(self._opener(302, back), "http://x/authorize")
         self.assertTrue(answer.startswith("refused: invalid_request"), answer)
+
+
+class AuthentikDatabaseLog(unittest.TestCase):
+    """The bundled Authentik database logs an error without the row that failed."""
+
+    def test_postgres_runs_with_terse_error_verbosity(self):
+        path = os.path.join(INSTALLER, "orcastra_full_install", "assets", "authentik", "compose.yml")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        block = text.split("\n  postgresql:\n", 1)[1].split("\n  server:\n", 1)[0]
+        # At the default verbosity DETAIL repeats the failing key or row: user emails.
+        self.assertRegex(block, r"command:\n    - postgres\n    - -c\n    - log_error_verbosity=terse\n")

@@ -34,6 +34,24 @@ wget https://docs.goauthentik.io/compose.yml
 !!! tip
     If `wget` fails with "Network is unreachable", retry until the download completes.
 
+### Keep Row Values Out of the Database Log
+
+At its default verbosity PostgreSQL repeats the key or the whole row that failed (a user's email,
+for example) in the `DETAIL` line of its log, and Fluent Bit ships that log with every other
+container's. Docker Compose reads `compose.override.yml` next to `compose.yml`, so this keeps the
+downloaded file unchanged:
+
+```bash
+cat > compose.override.yml <<'EOF'
+services:
+  postgresql:
+    command: ["postgres", "-c", "log_error_verbosity=terse"]
+EOF
+```
+
+The log still names the error and the constraint. To read `DETAIL` while investigating, a superuser
+can run `SET log_error_verbosity = default;` in that one session.
+
 ### Generate Secrets
 
 ```bash
