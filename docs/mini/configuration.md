@@ -112,6 +112,8 @@ group is read by the Compose file; the second by the backend, which receives the
 | `IMAGE_EXPORT_MAX_ACTIVE_PER_WORKER`, `IMAGE_EXPORT_STARTS_PER_KEY_PER_HOUR` | `1`, `60` | Image exports (`image.export`) one backend worker streams at once (1 to 8; Mini runs `WEB_CONCURRENCY` workers, 2 by default), and exports one integration key may start per hour (1 to 600). A busy worker answers 503 with `Retry-After`. |
 | `IMAGE_EXPORT_MAX_BYTES` | `214748364800` (200 GiB) | The largest image an export streams; a larger one answers 413. |
 | `IMAGE_EXPORT_READ_TIMEOUT_SECONDS` | `300` | The longest silence from the cluster while an export streams before it is abandoned (10 to 3600). |
+| `IMAGE_EXPORT_MAX_ACTIVE_PER_KEY` | `1` | Exports one integration key streams at once across every worker (1 to 8); beyond it the request answers 429 `key_busy`. |
+| `IMAGE_EXPORT_SEND_TIMEOUT_SECONDS` | `120` | The longest the caller may take to accept one 1 MiB chunk before the export is abandoned (10 to 3600), so a stalled reader gives its slot back. |
 
 The Compose file fixes `ORCASTRA_EDITION=mini`, `AUTH_ENABLED=true`, `VAULT_ENABLED=true`, and the
 Redis settings for the backend; `.env` does not change them.
