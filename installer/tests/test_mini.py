@@ -313,6 +313,59 @@ class BackupLinkSafety(unittest.TestCase):
             self.assertNotIn("config/backend/planted", names)
 
 
+class UpgradeDryRun(unittest.TestCase):
+    """--upgrade --dry-run checks the host and prints the plan; from the backup on, every step writes."""
+
+    def _ctx(self, install):
+        from types import SimpleNamespace
+
+        class Log:
+            def __init__(self):
+                self.lines = []
+
+            def __getattr__(self, level):
+                return lambda *args: self.lines.append((level, " ".join(map(str, args))))
+
+        env = os.path.join(install, ".env")
+        with open(env, "w") as fh:
+            fh.write("APP_VERSION=1.0.0\nCONTAINER_PREFIX=qa-lab\nHTTPS_PORT=6969\n")
+        compose = os.path.join(install, "docker-compose.yml")
+        with open(compose, "w") as fh:
+            fh.write("services: {}\n")
+
+        class Proc:
+            calls = []
+
+            def run(self, argv, mutating=False, **kw):
+                self.calls.append((argv, mutating))
+                raise AssertionError(f"a dry run ran {argv}")
+
+        return SimpleNamespace(
+            install_dir=install, env_path=env, compose_path=compose, project="qa-lab", https_port=6969,
+            cfg={}, dry_run=True, flags=SimpleNamespace(version_tag="1.0.1", assume_yes=True),
+            log=Log(), proc=Proc(), prompt=None,
+        )
+
+    def test_a_dry_run_upgrade_changes_nothing_and_says_what_it_would_do(self):
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as install:
+            ctx = self._ctx(install)
+            before = open(ctx.env_path).read()
+            with mock.patch.object(B, "volumes_size_bytes", return_value=0), \
+                    mock.patch.object(U, "compose_ps", return_value=[]), \
+                    mock.patch.object(U, "service_state", return_value=("running", "healthy")), \
+                    mock.patch.object(U, "_vault_sealed", return_value=False), \
+                    mock.patch.object(U, "_identities_to_map", return_value=None):
+                self.assertEqual(U.run_upgrade(ctx), 0)
+            self.assertEqual(open(ctx.env_path).read(), before)
+            self.assertFalse(os.path.exists(os.path.join(install, "backups")))
+            self.assertEqual(ctx.proc.calls, [])
+            said = " ".join(msg for _, msg in ctx.log.lines)
+            self.assertIn("[dry-run]", said)
+            self.assertIn("back up", said)
+
+
 class ComposeProjectName(unittest.TestCase):
     def test_an_upgrade_names_the_project_after_this_deployment(self):
         merged, added, _ = U.merge_env(RC1_ENV, "1.0.0")

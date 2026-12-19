@@ -331,6 +331,15 @@ def run_upgrade(ctx) -> int:
     if not ctx.flags.assume_yes and not ctx.prompt.confirm(f"Upgrade to {target} now? The dashboard is down for a few minutes.", default=True):
         raise AbortByUser("Upgrade cancelled; nothing was changed.")
 
+    if ctx.dry_run:
+        # Every step from here writes: the backup, the merged .env, the templates, the images and
+        # the restart. A dry run stops after the checks and says what the upgrade would do.
+        where = os.path.join(backups.backups_root(ctx), f"<time>-{current}-to-{target}")
+        ctx.log.info(f"[dry-run] would back up the database, files and volumes into {where}, stop the "
+                     f"stack, merge .env, rewrite the compose and nginx templates, start {target} and "
+                     "verify it. Nothing was changed.")
+        return 0
+
     _step(ctx, 3, total, "Back up")
     dest = backups.new_backup_dir(ctx, f"{current}-to-{target}")
     backups.dump_database(ctx, dest)
