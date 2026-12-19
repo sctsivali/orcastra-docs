@@ -109,6 +109,9 @@ group is read by the Compose file; the second by the backend, which receives the
 | `INTEGRATION_CONSOLE_LAUNCH_TTL_SECONDS` | `60` | Seconds a console link can wait before it is opened (10 to 300). |
 | `INTEGRATION_CONSOLE_SESSION_MAX_MINUTES` | `240` | The longest session one console link opens, in minutes (5 to 1440). |
 | `INTEGRATION_CREDENTIALS_READS_PER_KEY_PER_MINUTE`, `INTEGRATION_CREDENTIALS_READS_PER_INSTANCE_PER_MINUTE` | `60`, `12` | [App credential](../operations/instance-credentials.md) reads per minute for one integration key (1 to 600) and for one instance (1 to 120). |
+| `IMAGE_EXPORT_MAX_ACTIVE_PER_WORKER`, `IMAGE_EXPORT_STARTS_PER_KEY_PER_HOUR` | `1`, `60` | Image exports (`image.export`) one backend worker streams at once (1 to 8; Mini runs `WEB_CONCURRENCY` workers, 2 by default), and exports one integration key may start per hour (1 to 600). A busy worker answers 503 with `Retry-After`. |
+| `IMAGE_EXPORT_MAX_BYTES` | `214748364800` (200 GiB) | The largest image an export streams; a larger one answers 413. |
+| `IMAGE_EXPORT_READ_TIMEOUT_SECONDS` | `300` | The longest silence from the cluster while an export streams before it is abandoned (10 to 3600). |
 
 The Compose file fixes `ORCASTRA_EDITION=mini`, `AUTH_ENABLED=true`, `VAULT_ENABLED=true`, and the
 Redis settings for the backend; `.env` does not change them.

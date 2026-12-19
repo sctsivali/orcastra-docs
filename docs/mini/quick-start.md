@@ -284,7 +284,8 @@ EOF
 
 nginx terminates TLS, requests the client certificate (trust-on-first-use), and forwards the
 certificate with the proxy secret. It sends certificate sign-in (`/api/v1/auth/`) and WebSocket
-traffic straight to the backend, MCP clients (`/api/v1/mcp`) to the backend without any
+traffic straight to the backend, MCP clients (`/api/v1/mcp`) and image exports
+(`/api/v1/integrations/image-exports/<fingerprint>`, unbuffered) to the backend without any
 certificate headers, and everything else to the frontend. The single-use tickets in WebSocket
 URLs are kept out of the access log.
 
@@ -298,6 +299,8 @@ cat > config/nginx/mini.conf <<'EOF'
 # Routing:
 #   /api/v1/auth/*  backend: certificate sign-in and first-administrator enrollment
 #   /api/v1/mcp     backend: MCP clients authenticate with integration keys, never certificates
+#   /api/v1/integrations/image-exports/<fingerprint>
+#                   backend, unbuffered: a whole disk image for an integration key
 #   WebSocket       backend: consoles, terminals, feeds (single-use tickets)
 #   everything else frontend, which proxies the rest of /api/v1 with the session
 #
@@ -407,6 +410,42 @@ server {
         proxy_set_header X-SSL-Client-S-DN    "";
         proxy_set_header X-Auth-Proxy-Secret  "";
         proxy_set_header X-Orcastra-Proxy-Auth "";
+        proxy_set_header X-Orcastra-Sign-In "";
+        proxy_set_header CF-Connecting-IP "";
+        proxy_set_header True-Client-IP "";
+        proxy_set_header Forwarded "";
+
+        proxy_set_header Host               $http_host;
+        proxy_set_header X-Real-IP          $remote_addr;
+        proxy_set_header X-Orcastra-Client-IP $remote_addr;
+        proxy_set_header X-Forwarded-For    $remote_addr;
+        proxy_set_header X-Forwarded-Proto  https;
+        proxy_read_timeout 3600s;
+    }
+
+    # Image exports stream a whole disk image to an integration key holding image.export, straight
+    # to the backend as an integrator reaches CMP's API. Through the frontend the body would lose
+    # its Content-Length, every byte would pass through Node, and nginx would spool up to 1 GB of
+    # it to disk. Only the exact route matches, on the raw request line as well as the normalised
+    # path, so a dot segment or an escaped character cannot steer another backend route past the
+    # frontend. The headers are the MCP hop's: no certificate, no proxy secret.
+    location ~ "^/api/v1/integrations/image-exports/[a-f0-9]{64}$" {
+        if ($request_uri !~ "^/api/v1/integrations/image-exports/[a-f0-9]{64}(\?[^\s]*)?$") {
+            return 404;
+        }
+        limit_except GET { deny all; }
+        gzip off;
+        set $export_upstream http://backend:4050;
+        proxy_pass $export_upstream;
+        proxy_http_version 1.1;
+        proxy_buffering off;
+
+        proxy_set_header X-SSL-Client-Verify  "";
+        proxy_set_header X-SSL-Client-Cert    "";
+        proxy_set_header X-SSL-Client-S-DN    "";
+        proxy_set_header X-Auth-Proxy-Secret  "";
+        proxy_set_header X-Orcastra-Proxy-Auth "";
+        proxy_set_header X-Orcastra-Sign-In "";
         proxy_set_header CF-Connecting-IP "";
         proxy_set_header True-Client-IP "";
         proxy_set_header Forwarded "";
