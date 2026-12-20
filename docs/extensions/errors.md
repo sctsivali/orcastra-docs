@@ -23,7 +23,7 @@ Validation failures return the same status with a list, naming the field:
 | 403 | Authenticated, but this credential is not permitted | Stop. A capability or a cluster is missing from the grant |
 | 404 | Not found, or not visible to this credential | Treat as not found. The two are deliberately indistinguishable |
 | 409 | The request conflicts with current state | Read the state and decide. Retrying unchanged will conflict again |
-| 422 | A field failed validation, or a required header is missing | Fix the field named in `detail`. Sending only one of the two credential headers lands here rather than on 401 |
+| 422 | A field failed validation | Fix the field named in `detail` |
 | 429 | Rate limited | Back off with jitter, then retry |
 | 503 | A dependency is unavailable, usually the secret store | Retry with backoff. Nothing is wrong with your request |
 
@@ -31,7 +31,7 @@ Validation failures return the same status with a list, naming the field:
 
 **404 and 403 are not interchangeable.** A resource outside your reach answers 404, not 403, so a caller cannot use the difference to discover that something exists. Do not treat a 404 as proof that a cluster or an installation is gone.
 
-**422 can mean a missing credential header.** Both headers are declared required, so omitting one is a validation failure rather than an authentication one. A wrong or revoked credential answers 401; an absent one answers 422. A client that only handles 401 will misread the second as a malformed request. The MCP endpoint is the exception: it answers 401 for a missing header too (see below).
+**A missing credential header is 401.** A request without both headers, or with one of them empty, answers 401 before the request itself is validated, even when its body is not valid JSON. Orcastra 1.0.2 and earlier answered 422 for a missing header instead, so a client that talks to older deployments should treat a 422 that names `X-API-Key-ID` or `X-API-Key-Secret` as the same failure.
 
 **503 is not your fault.** On this API it usually means the secret store is unreachable, so credential operations cannot be served. The request was fine. Retry it.
 
@@ -43,7 +43,7 @@ A credential or transport problem is an HTTP status, before any tool runs:
 
 | Status | Cause |
 |---|---|
-| 401 | Missing, wrong, revoked or expired credential, with `WWW-Authenticate: Bearer realm="orcastra-mcp"`. A missing header is 401 here, not 422 |
+| 401 | Missing, wrong, revoked or expired credential, with `WWW-Authenticate: Bearer realm="orcastra-mcp"` |
 | 405 | `GET` or `DELETE`. The server is stateless and answers `POST` only |
 | 413 | The request body is over the transport's cap |
 | 429 | The per-credential budget is spent. Honour `Retry-After` |

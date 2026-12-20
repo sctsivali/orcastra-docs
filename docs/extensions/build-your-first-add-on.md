@@ -128,7 +128,7 @@ A working credential answers with what your installation currently holds:
 }
 ```
 
-Two different failures, and they mean different things. A credential that is wrong, expired or revoked answers `401`. Omitting either header entirely answers `422`, because the headers are declared as required, so a client that sends only the key id gets a validation error rather than an authentication one.
+A credential that is wrong, expired or revoked answers `401`, and so does a request that leaves out either header. Orcastra 1.0.2 and earlier answered `422` for a missing header; see [Errors](errors.md).
 
 Poll this endpoint rather than caching what you were told at install: it is how you notice that an operator narrowed your reach, suspended you, or rotated your credential.
 
