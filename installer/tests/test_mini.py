@@ -40,6 +40,14 @@ class TemplateParity(unittest.TestCase):
         self.assertEqual(T.nginx_conf(), _blocks.NGINX_CONF)
         self.assertEqual(T.vault_hcl(), _blocks.VAULT_HCL)
 
+    def test_every_nginx_file_the_compose_mounts_is_written(self):
+        import re
+        mounted = set(re.findall(r"- \./config/nginx/([\w.-]+):", _blocks.COMPOSE)) - {"certs"}
+        self.assertEqual(mounted, set(T.nginx_files()))
+        # nginx's entrypoint skips a startup script that is not executable.
+        self.assertEqual({n: m for n, (_, m) in T.nginx_files().items() if n.endswith(".envsh")},
+                         {"console-host.envsh": 0o755})
+
 
 class EnvRendering(unittest.TestCase):
     def test_key_set_matches_docs(self):

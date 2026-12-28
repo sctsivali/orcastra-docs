@@ -29,6 +29,8 @@ def main() -> int:
     checks = {
         "docker-compose.yml": (_blocks.COMPOSE, "_blocks.COMPOSE"),
         "config/nginx/mini.conf": (_blocks.NGINX_CONF, "_blocks.NGINX_CONF"),
+        "config/nginx/zz-console.conf": (_blocks.NGINX_CONSOLE_CONF, "_blocks.NGINX_CONSOLE_CONF"),
+        "config/nginx/console-host.envsh": (_blocks.NGINX_CONSOLE_HOST, "_blocks.NGINX_CONSOLE_HOST"),
         "config/vault/vault.hcl": (_blocks.VAULT_HCL, "_blocks.VAULT_HCL"),
         ".env": (_blocks.ENV_DOC, "_blocks.ENV_DOC"),
     }

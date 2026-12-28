@@ -374,8 +374,9 @@ def run_upgrade(ctx) -> int:
         _step(ctx, 5, total, "Write the deployment files")
         # A mirror's images (--image-backend/--image-frontend) apply on an upgrade as on an install.
         _write(ctx.compose_path, templates.render_compose(target, ctx.flags.image_backend, ctx.flags.image_frontend))
-        os.makedirs(os.path.dirname(ctx.nginx_conf_path), exist_ok=True)
-        _write(ctx.nginx_conf_path, templates.nginx_conf())
+        os.makedirs(ctx.nginx_certs_dir, exist_ok=True)
+        for name, (text, mode) in templates.nginx_files().items():
+            _write(ctx.nginx_file(name), text, mode)
         if not os.path.isfile(ctx.vault_hcl_path):
             _write(ctx.vault_hcl_path, templates.vault_hcl())
         else:
@@ -387,7 +388,7 @@ def run_upgrade(ctx) -> int:
         uploads = backups.env_value(ctx, "UPLOADS_DIR", UPLOADS_DIR)
         os.makedirs(uploads, exist_ok=True)
         ensure_backend_owned(ctx, uploads)
-        ctx.log.ok("docker-compose.yml and config/nginx/mini.conf written.")
+        ctx.log.ok("docker-compose.yml and the config/nginx files written.")
 
         _step(ctx, 6, total, "Images")
         if ctx.flags.no_pull:

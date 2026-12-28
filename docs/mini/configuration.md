@@ -96,6 +96,8 @@ group is read by the Compose file; the second by the backend, which receives the
 | `VAULT_HOST_PORT` | `8200` | Loopback port on the host where Vault answers for init and unseal. Change it when the host already runs a Vault on 8200; the installer's `--vault-host-port` writes it. |
 | `MINI_IMAGE_REPO` | `svlct/orcastra-dashboard-mini` | Repository the backend and frontend images are pulled from (for example a private mirror). |
 | `PUBLIC_DASHBOARD_URL` | `NEXTAUTH_URL` | The address a [console link](../operations/console-links.md) from an integration key opens on. Customers who open links must reach it, and it must be `https://`. |
+| `PUBLIC_CONSOLE_URL` | (empty) | A separate address for console links, used instead of `PUBLIC_DASHBOARD_URL`. See [an address for console links](#an-address-for-console-links). |
+| `IMAGE_UPLOAD_MAX_BYTES` | `32212254720` (30 GiB) | The largest image or ISO one upload may be. `UPLOADS_DIR` needs that much free plus 2 GiB; an upload that does not fit beside the running ones is refused with 507. |
 | `BACKEND_MEM_LIMIT`, `BACKEND_CPUS` | `2g`, `2` | Memory and CPU limits of the backend container. |
 | `BACKEND_TMPFS_SIZE` | `256m` | Size of the backend's `/tmp` tmpfs. |
 | `POSTGRES_SHM_SIZE` | `256mb` | Shared memory of the PostgreSQL container. |
@@ -128,3 +130,40 @@ Redis settings for the backend; `.env` does not change them.
 
     Use your own directory and `CONTAINER_PREFIX` if they differ. To move to another release,
     use the installer's [`--upgrade`](upgrading.md) instead of editing `APP_VERSION` by hand.
+
+## An address for console links
+
+The dashboard's address asks every browser for a client certificate. A customer who opens a
+[console link](../operations/console-links.md) there and holds any certificate gets a certificate
+picker first, and can also reach the operators' sign-in page.
+
+`PUBLIC_CONSOLE_URL` gives console links an address of their own. nginx asks for no certificate
+there. It serves the console page, the files and calls that page needs, and its sockets; every other
+path answers 404.
+
+1. Point a DNS name, for example `console.example.com`, at the same host.
+2. Put a server certificate that covers both names in `config/nginx/certs/server.crt` and its key in
+   `server.key`. The certificate the installer generates covers the dashboard's host only.
+3. Add the address to `.env`, with `HTTPS_PORT` when it is not 443:
+
+    ```bash
+    PUBLIC_CONSOLE_URL=https://console.example.com:6969
+    ```
+
+4. Recreate nginx and the backend:
+
+    ```bash
+    docker compose up -d backend nginx
+    docker compose logs nginx | grep console-host
+    ```
+
+    The second command prints nothing when the address is in use. Otherwise it says why the value was
+    left out: it is not `https`, it is an IP address, or it is the dashboard's own name.
+
+New links open on the console address at once. Links created before the change keep the address they
+were created with.
+
+!!! note "Moving from a hand-made console server"
+    If a `docker-compose.override.yml` already mounts your own `zz-console.conf.template` into nginx,
+    remove that mount and set `PUBLIC_CONSOLE_URL` instead. Both use the same path in the container,
+    and the override would win.

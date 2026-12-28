@@ -21,7 +21,7 @@ real problem with a specific remediation:
 | Configuration | Detects the host address and asks you to confirm it, then derives the cert SAN and all three URLs from that one value |
 | Secrets | Generates every secret (`openssl rand` equivalents), keeps `LOCAL_JWT_SECRET` separate from `SECRET_KEY`, and keeps the database password in sync |
 | TLS | Writes a self-signed server certificate whose SAN matches the host (or installs one you supply) |
-| Files | Writes `docker-compose.yml`, `config/nginx/mini.conf`, `config/vault/vault.hcl`, and `.env` (mode 600), creates the uploads directory, and gives it and the `config/` directory itself to uid 1000 (the backend's user), mode 750 |
+| Files | Writes `docker-compose.yml`, the three nginx files in `config/nginx/`, `config/vault/vault.hcl`, and `.env` (mode 600), creates the uploads directory, and gives it and the `config/` directory itself to uid 1000 (the backend's user), mode 750 |
 | Start | `docker compose pull` (skipped with `--no-pull`) then `up -d` |
 | Vault | Initializes, unseals, and configures the PKI (`pki_int`, role `lxd`) with the CA outliving the leaf certificates |
 | Admin | Enrolls the first administrator and closes the one-shot bootstrap window |

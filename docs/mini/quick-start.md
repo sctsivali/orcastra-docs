@@ -164,9 +164,9 @@ services:
       # The address integrators reach: the add-on API document's servers entry and webhook source.
       - PUBLIC_API_BASE_URL=${NEXTAUTH_URL}
       # The address a console link from an integration key opens on (POST
-      # /integrations/console-tickets). Defaults to the address operators sign in on; customers
-      # who open a link must reach it. Empty, every console link request answers 503.
-      - PUBLIC_DASHBOARD_URL=${PUBLIC_DASHBOARD_URL:-${NEXTAUTH_URL}}
+      # /integrations/console-tickets): the console-only address when there is one, else the one
+      # operators sign in on. Customers who open a link must reach it.
+      - PUBLIC_DASHBOARD_URL=${PUBLIC_CONSOLE_URL:-${PUBLIC_DASHBOARD_URL:-${NEXTAUTH_URL}}}
       - ORCASTRA_DOMAIN=${ORCASTRA_DOMAIN:-orcastra.io}
     volumes:
       # Only config/backend: the rest of config/ (nginx's key, vault.hcl) stays out of the backend.
@@ -234,9 +234,16 @@ services:
       - "${HTTPS_BIND:-0.0.0.0}:${HTTPS_PORT:-6969}:443"
     environment:
       - AUTH_PROXY_SECRET=${AUTH_PROXY_SECRET:?AUTH_PROXY_SECRET is required}
-      - NGINX_ENVSUBST_FILTER=^AUTH_PROXY_SECRET$$
+      # The console-only server (zz-console.conf) answers to PUBLIC_CONSOLE_URL's name;
+      # console-host.envsh works it out and overrides the unused default below.
+      - PUBLIC_CONSOLE_URL=${PUBLIC_CONSOLE_URL:-}
+      - DASHBOARD_URL=${NEXTAUTH_URL}
+      - CONSOLE_SERVER_NAME=console.invalid
+      - NGINX_ENVSUBST_FILTER=^(AUTH_PROXY_SECRET|CONSOLE_SERVER_NAME)$$
     volumes:
       - ./config/nginx/mini.conf:/etc/nginx/templates/default.conf.template:ro
+      - ./config/nginx/zz-console.conf:/etc/nginx/templates/zz-console.conf.template:ro
+      - ./config/nginx/console-host.envsh:/docker-entrypoint.d/19-console-host.envsh:ro
       - ./config/nginx/certs:/etc/nginx/certs:ro
     networks: [orcastra-mini]
     depends_on: [frontend]
@@ -365,14 +372,15 @@ server {
 
     add_header Strict-Transport-Security "max-age=31536000" always;
 
-    # The application does not compress its API answers (Next.js drops a route handler's
-    # Content-Encoding), so the edge does. An answer already compressed upstream passes as it is.
+    # important: no application/json here. The application compresses its own JSON and leaves out
+    # every answer that can hold a secret; compressing one at the edge would give its content away
+    # by its length. An answer already compressed upstream passes as it is.
     gzip on;
     gzip_proxied any;
     gzip_vary on;
     gzip_comp_level 5;
     gzip_min_length 1024;
-    gzip_types application/json application/javascript text/css text/plain image/svg+xml;
+    gzip_types application/javascript text/css text/plain image/svg+xml;
 
     location ^~ /api/v1/auth/ {
         # Sign-in answers carry tokens; nothing is gained by compressing them.
@@ -490,6 +498,193 @@ server {
     }
 }
 EOF
+```
+
+### `config/nginx/zz-console.conf` and `config/nginx/console-host.envsh`
+
+A second nginx server for [console links](../operations/console-links.md). It stays unused until you
+set `PUBLIC_CONSOLE_URL` ([an address for console links](./configuration.md#an-address-for-console-links)).
+Create both files either way: the compose file mounts them. The script has to be executable, because
+the nginx image skips one that is not.
+
+```bash
+cat > config/nginx/zz-console.conf <<'EOF'
+# The console-only address of Orcastra Mini (PUBLIC_CONSOLE_URL): one page, its files, its two calls
+# and its sockets. Everything else answers 404.
+#
+# A customer who opens a console link has no certificate to show and no dashboard to see. The
+# dashboard's server (mini.conf) asks every browser for a certificate, so a customer with any
+# certificate installed gets a picker first; this one never asks.
+#
+# Mounted as a template. console-host.envsh sets CONSOLE_SERVER_NAME from PUBLIC_CONSOLE_URL when
+# nginx starts; without one the name is console.invalid, which no request carries. The file sorts
+# after default.conf, so the dashboard stays the server for every other name.
+
+map $http_upgrade $console_connection {
+    default upgrade;
+    ''      close;
+}
+
+# A path that reads differently before and after decoding, which the hop behind nginx could take
+# for another route. Nothing the console page asks for looks like this.
+map $request_uri $console_odd_path {
+    default                                                0;
+    "~*^[^?]*(?:%2e|%2f|%5c|%25|\\\\|/\.\.(?:/|\?|$)|//|;)"  1;
+}
+
+# Socket URLs carry a single-use ticket in the query string; keep it out of the access log.
+map $http_upgrade $console_logged_request {
+    default   $request;
+    websocket "$request_method $uri [ws]";
+}
+
+log_format mini_console '$remote_addr - $remote_user [$time_local] '
+                        '"$console_logged_request" $status $body_bytes_sent '
+                        '"$http_referer" "$http_user_agent"';
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${CONSOLE_SERVER_NAME};
+
+    access_log /var/log/nginx/access.log mini_console;
+
+    # The dashboard's certificate: it has to cover this name as well.
+    ssl_certificate     /etc/nginx/certs/server.crt;
+    ssl_certificate_key /etc/nginx/certs/server.key;
+    ssl_protocols       TLSv1.2 TLSv1.3;
+    ssl_ciphers         ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+    ssl_prefer_server_ciphers off;
+    ssl_verify_client   off;
+
+    # important: no session resumption, as on the dashboard's server. A session opened here, where
+    # no certificate is asked for, must never be resumed there.
+    ssl_session_tickets off;
+    ssl_session_cache   off;
+    keepalive_timeout   15s;
+
+    # The page sends a token at most.
+    client_max_body_size 64k;
+    resolver 127.0.0.11 valid=30s ipv6=off;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    # Shared by every hop below. The certificate headers are always empty here, so nothing sent to
+    # this address can pass for a certificate, and the client address is nginx's own view of it.
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade              $http_upgrade;
+    proxy_set_header Connection           $console_connection;
+    proxy_set_header X-SSL-Client-Verify  "";
+    proxy_set_header X-SSL-Client-Cert    "";
+    proxy_set_header X-SSL-Client-S-DN    "";
+    proxy_set_header X-Auth-Proxy-Secret  "${AUTH_PROXY_SECRET}";
+    proxy_set_header X-Orcastra-Proxy-Auth "";
+    proxy_set_header X-Orcastra-Sign-In   "";
+    proxy_set_header CF-Connecting-IP     "";
+    proxy_set_header True-Client-IP       "";
+    proxy_set_header Forwarded            "";
+    proxy_set_header Host                 $http_host;
+    proxy_set_header X-Real-IP            $remote_addr;
+    proxy_set_header X-Orcastra-Client-IP $remote_addr;
+    proxy_set_header X-Forwarded-For      $remote_addr;
+    proxy_set_header X-Forwarded-Host     $http_host;
+    proxy_set_header X-Forwarded-Proto    https;
+
+    set $console_frontend http://frontend:2025;
+    set $console_backend  http://backend:4050;
+
+    if ($console_odd_path) {
+        return 404;
+    }
+
+    location / {
+        return 404;
+    }
+
+    # The page itself.
+    location = /console-launch {
+        limit_except GET { deny all; }
+        proxy_pass $console_frontend;
+    }
+
+    # Its scripts and styles, the SPICE client, and the public images at the root.
+    location ^~ /_next/static/ {
+        limit_except GET { deny all; }
+        proxy_pass $console_frontend;
+    }
+    location ^~ /spice-html5/ {
+        limit_except GET { deny all; }
+        proxy_pass $console_frontend;
+    }
+    location ~ "^/[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*\.(?:ico|png|jpg|svg|webp|json)$" {
+        limit_except GET { deny all; }
+        proxy_pass $console_frontend;
+    }
+
+    # A logo or icon an Administrator uploaded for the deployment (what sign-in shows).
+    location ^~ /api/v1/public/branding/assets/ {
+        limit_except GET { deny all; }
+        proxy_pass $console_frontend;
+    }
+
+    # The page's shell asks who is signed in (nobody, at this address) and reports what its content
+    # policy blocked.
+    location = /api/auth/session {
+        limit_except GET { deny all; }
+        proxy_pass $console_frontend;
+    }
+    location = /api/csp-report {
+        limit_except POST { deny all; }
+        proxy_pass $console_frontend;
+    }
+
+    # The link's token for a console session, and a session for socket tickets.
+    location ~ "^/api/v1/console-launch/(?:redeem|tickets)$" {
+        limit_except POST { deny all; }
+        proxy_pass $console_frontend;
+    }
+
+    # The shell, the serial console, and one socket per channel of a display.
+    location ~ "^/api/v1/console-launch/ws/(?:terminal|console)$" {
+        proxy_pass $console_backend;
+        proxy_read_timeout 3600s;
+        proxy_send_timeout 3600s;
+    }
+}
+EOF
+cat > config/nginx/console-host.envsh <<'EOF'
+#!/bin/sh
+# Sourced by nginx's entrypoint before it renders the templates: the name zz-console.conf answers to,
+# taken from PUBLIC_CONSOLE_URL. A value that cannot work leaves the console-only server unused, so
+# console links behave as they do without the setting and the dashboard is never affected.
+
+console_host_of() {
+    printf '%s' "$1" | tr 'A-Z' 'a-z' | sed -n 's#^https://\([a-z0-9.-]*\)\(:[0-9]*\)\{0,1\}/*$#\1#p'
+}
+
+console_server_name() {
+    [ -n "${PUBLIC_CONSOLE_URL:-}" ] || return 0
+    host=$(console_host_of "$PUBLIC_CONSOLE_URL")
+    case "$host" in
+        "" | .* | -* | *..* | *.) reason="it is not https://name or https://name:port" ;;
+        *[!0-9.]*) reason="" ;;
+        # A browser sends no server name for an address, so it would still be asked for a certificate.
+        *) reason="it is an address, not a name" ;;
+    esac
+    if [ -z "$reason" ] && [ "$host" = "$(console_host_of "${DASHBOARD_URL:-}")" ]; then
+        reason="it is the dashboard's own name"
+    fi
+    if [ -n "$reason" ]; then
+        echo "console-host: PUBLIC_CONSOLE_URL is not used: $reason" >&2
+        return 0
+    fi
+    printf '%s' "$host"
+}
+
+CONSOLE_SERVER_NAME=$(console_server_name)
+export CONSOLE_SERVER_NAME="${CONSOLE_SERVER_NAME:-console.invalid}"
+EOF
+chmod 755 config/nginx/console-host.envsh
 ```
 
 ### `config/vault/vault.hcl`

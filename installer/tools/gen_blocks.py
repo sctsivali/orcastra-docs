@@ -22,6 +22,8 @@ OUT = os.path.join(REPO_ROOT, "installer", "orcastra_mini_install", "_blocks.py"
 WANT = {
     "docker-compose.yml": "COMPOSE",
     "config/nginx/mini.conf": "NGINX_CONF",
+    "config/nginx/zz-console.conf": "NGINX_CONSOLE_CONF",
+    "config/nginx/console-host.envsh": "NGINX_CONSOLE_HOST",
     "config/vault/vault.hcl": "VAULT_HCL",
     ".env": "ENV_DOC",
     "/tmp/orcastra-mini-policy.hcl": "VAULT_POLICY",

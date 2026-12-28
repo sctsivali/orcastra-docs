@@ -17,7 +17,8 @@ CMP 1.1.0 and later, and Orcastra Mini 1.1.0 and later.
     On Orcastra Mini the link opens on the nginx HTTPS port, so the customers who open links must
     reach that port. nginx asks every browser for a client certificate without requiring one: a
     customer whose browser holds client certificates may be asked to pick one, and choosing none
-    opens the console.
+    opens the console. To avoid the question, and to keep customers off the operators' address, give
+    links [an address of their own](../mini/configuration.md#an-address-for-console-links).
 2. **A key for the integration.** In **Settings > Integrations**, create an API key, tick **`console.open`**, and grant it the cluster with at least `write` and only the projects whose instances the integration may open. No application type gets `console.open` by default, and a key created before capabilities existed (legacy) never holds it.
 3. **Optional limits** in the backend environment:
 
@@ -49,7 +50,7 @@ curl -sS -X POST "$ORCASTRA_API_URL/api/v1/integrations/console-tickets" \
 | Field | Required | Meaning |
 |---|---|---|
 | `cluster_id`, `project`, `instance` | yes (`project` defaults to `default`) | The one instance the link opens |
-| `kind` | yes | `console` for the instance's display or serial console, `terminal` for a shell inside it |
+| `kind` | yes | `console` for the instance's display or serial console, `terminal` for a shell inside it. A container's `console` shows whatever its own login prompt prints, so ask for `terminal` when the customer should get a shell |
 | `console_type` | no | For `kind: console`: `vga` (graphical display, virtual machines only) or `console` (serial). Defaults to `vga` for a virtual machine and `console` for a container |
 | `session_minutes` | no | Shorter than the deployment's maximum, if you want. Longer values are capped |
 | `subject` | yes, at least one field | Who the customer is in your system: `external_id` (up to 200 characters) and/or `email`. Recorded in the audit and on the Sessions page; it does not grant anything. Control, invisible and text-direction characters are refused |

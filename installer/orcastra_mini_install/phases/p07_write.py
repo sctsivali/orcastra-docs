@@ -16,7 +16,8 @@ def run(ctx):
     ensure_dir(os.path.join(ctx.config_dir, "vault"), dry_run=ctx.dry_run)
 
     atomic_write(ctx, ctx.compose_path, templates.render_compose(ctx.cfg["image_tag"], ctx.flags.image_backend, ctx.flags.image_frontend), mode=0o644)
-    atomic_write(ctx, ctx.nginx_conf_path, templates.nginx_conf(), mode=0o644)
+    for name, (text, mode) in templates.nginx_files().items():
+        atomic_write(ctx, ctx.nginx_file(name), text, mode=mode)
     atomic_write(ctx, ctx.vault_hcl_path, templates.vault_hcl(), mode=0o644)
 
     env_text = templates.render_env(_env_values(ctx))

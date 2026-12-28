@@ -64,6 +64,16 @@ def nginx_conf() -> str:
     return _blocks.NGINX_CONF
 
 
+def nginx_files() -> dict:
+    """Every file the compose mounts from config/nginx, with the mode it needs. The image sources a
+    startup script only when it is executable."""
+    return {
+        "mini.conf": (_blocks.NGINX_CONF, 0o644),
+        "zz-console.conf": (_blocks.NGINX_CONSOLE_CONF, 0o644),
+        "console-host.envsh": (_blocks.NGINX_CONSOLE_HOST, 0o755),
+    }
+
+
 def vault_hcl() -> str:
     return _blocks.VAULT_HCL
 

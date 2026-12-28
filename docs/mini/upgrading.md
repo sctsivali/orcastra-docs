@@ -65,7 +65,8 @@ The upgrade prints eight steps:
    `CERT_SELF_RENEW_ENABLED`, `VAULT_PKI_ROLE` and `AUDIT_DB_RETENTION_DAYS`.
    Chosen emails are written to `config/mini-email-map.json` (mode `600`, owned by uid `1000`,
    the backend's user) for the migration.
-5. **Write the deployment files.** A new `docker-compose.yml` and `config/nginx/mini.conf`.
+5. **Write the deployment files.** A new `docker-compose.yml`, and `mini.conf`, `zz-console.conf`
+   and `console-host.envsh` in `config/nginx/`.
    `config/vault/vault.hcl` is written only if it is missing; an existing one keeps every line
    except `disable_mlock`, which becomes `true`. HashiCorp recommends that with raft storage,
    and the Vault 2.x image cannot grant the memory-lock capability. Turn swap off on the host,

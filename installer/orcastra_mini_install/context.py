@@ -32,9 +32,8 @@ class InstallContext:
     def config_dir(self):
         return os.path.join(self.install_dir, "config")
 
-    @property
-    def nginx_conf_path(self):
-        return os.path.join(self.config_dir, "nginx", "mini.conf")
+    def nginx_file(self, name):
+        return os.path.join(self.config_dir, "nginx", name)
 
     @property
     def nginx_certs_dir(self):

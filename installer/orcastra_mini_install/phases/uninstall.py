@@ -3,6 +3,7 @@ Vault raft/PKI, Redis) are kept unless --purge-volumes is given with an explicit
 The Vault keys file is never auto-deleted - losing it orphans the encrypted Vault data."""
 import os
 
+from .. import templates
 from orcastra_core.errors import AbortByUser
 from orcastra_core.fsutil import backup_path
 
@@ -28,7 +29,7 @@ def run(ctx):
             ctx.log.detail(res.combined[-300:])
 
     removed, kept = [], []
-    targets = [ctx.env_path, ctx.compose_path, ctx.nginx_conf_path, ctx.vault_hcl_path,
+    targets = [ctx.env_path, ctx.compose_path, *map(ctx.nginx_file, templates.nginx_files()), ctx.vault_hcl_path,
                ctx.state_path, ctx.bootstrap_helper_path, ctx.bootstrap_close_path]
     if not ctx.flags.keep_certs:
         targets += [ctx.server_crt, ctx.server_key]
