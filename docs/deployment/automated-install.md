@@ -173,7 +173,7 @@ and the token the CMP uses for role sync.
 | Vault storage | integrated `raft` | the guide's `vault.hcl` has no storage stanza |
 | Vault dashboard token | periodic (30 days), renewed by the watchdog | a token created with `-ttl=0` gets the 768h default and expires after 32 days |
 | OpenSearch certificates | created on the host exactly as in VM 3 Step 5, with the host address in the node certificate in place of `LOGS_DOMAIN` | the CA key stays on the host, under `pki/`, and never enters an instance |
-| CMP Fluent Bit CA | mounted by a small `docker-compose.orcastra.yml` next to the release compose | the release `docker-compose.prod.yml` does not mount `orcastra-logging-ca.pem` yet |
+| CMP Fluent Bit CA | mounted by a small `docker-compose.orcastra.yml` next to the release compose | the release `docker-compose.prod.yml` mounts `orcastra-logging-ca.pem` from 1.1.0; the installer also deploys earlier releases |
 | Dashboards session cookie | `opensearch_security.cookie.secure: false`, unless a public domain is configured | Dashboards is served over plain HTTP on the host address, and a secure cookie never reaches the browser over HTTP, so the login would loop |
 | Cloudflare connector | in `orca-cmp` as a sandboxed systemd unit reading the token from a 0600 file, pinned cloudflared release, denied access to Vault and the host | the guide's `cloudflared service install <token>` puts the token on the service's command line, runs it as root and installs whatever version the apt repository carries |
 | Authentik trusted proxies | `orca-cmp` (the tunnel connector) and the host only | Authentik's default trusts every private range, so any LAN client could choose the address Authentik records |

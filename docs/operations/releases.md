@@ -21,7 +21,8 @@ on every page, which cannot be dismissed until it runs the security release or a
 
 | Release | Published | State | |
 |---------|-----------|-------|---|
-| [1.0.1](#1-0-1) | 2026-11-15 | Latest |  |
+| [1.0.2](#1-0-2) | 2026-11-16 | Latest |  |
+| [1.0.1](#1-0-1) | 2026-11-15 | Supported |  |
 | [1.0.0](#1-0-0) | 2026-11-14 | Supported |  |
 | [1.0.0-RC4-hotfix3](#1-0-0-rc4-hotfix3) | 2026-10-09 | Supported |  |
 | [1.0.0-RC4-hotfix2](#1-0-0-rc4-hotfix2) | 2026-09-24 | Deprecated | Security release |

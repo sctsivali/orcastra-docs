@@ -8,11 +8,8 @@ graph TB
         AUTH_SERVER[Authentik Server]
         AUTH_WORKER[Authentik Worker]
         AUTH_PG[(PostgreSQL)]
-        AUTH_REDIS[(Redis)]
         AUTH_SERVER --> AUTH_PG
-        AUTH_SERVER --> AUTH_REDIS
         AUTH_WORKER --> AUTH_PG
-        AUTH_WORKER --> AUTH_REDIS
     end
 
     subgraph VM2["VM 2 - Vault"]
@@ -53,7 +50,7 @@ graph TB
 
 | VM | Role | vCPU | RAM | Storage | Key Services |
 |---|---|---|---|---|---|
-| VM 1 | Identity Provider | 2 | 4 GB | 40 GB | Authentik Server, Worker, PostgreSQL, Redis |
+| VM 1 | Identity Provider | 2 | 4 GB | 40 GB | Authentik Server, Worker, PostgreSQL |
 | VM 2 | Secrets Manager | 2 | 2 GB | 20 GB | HashiCorp Vault, Fluent Bit |
 | VM 3 | Log Analytics | 4 | 16 GB | 100 GB | OpenSearch, OpenSearch Dashboards |
 | VM 4 | Application | 4 | 8 GB | 60 GB | Next.js, FastAPI, PostgreSQL, Redis, Fluent Bit |
@@ -71,7 +68,6 @@ graph TB
 | `server` | `ghcr.io/goauthentik/server` | 9000 | OIDC Provider, Admin UI |
 | `worker` | `ghcr.io/goauthentik/server` | - | Background task processing |
 | `postgresql` | `docker.io/library/postgres:16-alpine` | 5432 | Authentik data store |
-| `redis` | `docker.io/library/redis:alpine` | 6379 | Session cache, task queue |
 
 ### VM 2 - Vault
 

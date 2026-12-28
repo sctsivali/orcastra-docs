@@ -44,6 +44,14 @@ This section covers post-deployment operations: domain configuration, networking
 
     [:octicons-arrow-right-24: App Credentials](instance-credentials.md)
 
+-   :material-archive-arrow-down:{ .lg .middle } **Image Export for Off-Site Copies**
+
+    ---
+
+    Let an integration key download a private image, checked by its fingerprint, to keep a copy outside the cluster
+
+    [:octicons-arrow-right-24: Image Export](image-export.md)
+
 -   :material-robot:{ .lg .middle } **ORCA Agent Installer**
 
     ---

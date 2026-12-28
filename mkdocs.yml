@@ -172,6 +172,7 @@ nav:
       - Integration Keys & Ownership: operations/integration-keys.md
       - Console Links for Billing Integrations: operations/console-links.md
       - App Credentials for Billing Integrations: operations/instance-credentials.md
+      - Image Export for Off-Site Copies: operations/image-export.md
       - ORCA Agent Installer: operations/orca-agent-install.md
       - OrcaHub Federation (Partner SSO): operations/orcahub-federation-sso.md
       - Domain Setup (Cloudflare): operations/domain-setup.md
