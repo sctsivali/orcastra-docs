@@ -245,7 +245,7 @@ first.
 |---|---|
 | Redis only goes up | Redis cannot read data written by a newer Redis. Compare `docker exec orcastra-dashboard-redis redis-server --version` with the 8.12.2 that 1.1.0 pins. If yours is newer, stop: Redis would not start. Never set the Redis tag to an older version by hand. |
 | Local edits in the compose file | The new file replaces them. Move them to a second compose file first and name both files on every `docker compose` command. The mount of `orcastra-logging-ca.pem` that the VM 4 guide asked for is part of the 1.1.0 file. |
-| OrcaHub goes first | If this deployment sells through OrcaHub, update OrcaHub before Orcastra. An OrcaHub from before 26 December 2026 does not read which organization a member change is for, and it stops sending an organization's member list for 30 minutes when one person on it is held back. |
+| OrcaHub first, if you can | Either order is safe. An OrcaHub from before 26 December 2026 refuses every member change Orcastra sends, so a person added or removed in **User Groups** does not reach it, and Full Access for an organization OrcaHub manages stays waiting. Orcastra keeps a removal and sends it again until OrcaHub takes it. Update OrcaHub first and nothing has to wait. |
 | One account per email address | After the upgrade an email address belongs to the identity provider account that signs in with it first. If two accounts there share an address, the second one is refused. Look for duplicates in Authentik before you start. |
 | Hypervisor versions | Some features now need an LXD or Incus build with the November 2026 security fixes. See [Builds each feature needs](#builds-each-feature-needs) below. |
 | Running work | Recreating the backend cuts off a rebuild, a migration, an upload and an image export. Check Operations and wait until none runs. |
@@ -295,6 +295,9 @@ not read the data 8.12.2 wrote.
    Everything else written since the upgrade stays.
 3. Put the earlier compose file and `.env` back, but keep `redis:8.12.2-alpine` as the Redis image.
 4. Start the stack. End by hand the access of anybody whose removal was still waiting in step 1.
+
+A later upgrade may skip a second or two of container logs: Fluent Bit 4 moves the read positions but leaves
+the checks Fluent Bit 5 stored beside them.
 
 From 1.0.0 the downgrade target is `046_forget_deregistered_records`.
 
