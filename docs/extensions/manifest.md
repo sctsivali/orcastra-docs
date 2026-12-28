@@ -64,7 +64,7 @@ The whole document is capped at 16 KB.
 
 ## Capabilities
 
-`capabilities` is a list of one to twelve names, each from the served vocabulary. Read the current
+`capabilities` is a list of one to thirteen names, each from the served vocabulary. Read the current
 list from `GET /extensions/vocabulary` rather than copying it, or your form will eventually offer
 something the server refuses. Duplicates are refused rather than deduplicated.
 

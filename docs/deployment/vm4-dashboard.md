@@ -57,11 +57,11 @@ variables those images ignore, so use the copy for the exact release you pin in 
 
 Each release's compose file is published in this documentation repository under
 `installer/orcastra_full_install/assets/cmp/<version>/`, unchanged from the release. The
-versions published there are `1.0.0-RC4-hotfix1`, `1.0.0-RC4-hotfix2`, `1.0.0-RC4-hotfix3` and `1.0.0`.
-Earlier releases are not published there; deploy one of these instead.
+versions published there are `1.0.0-RC4-hotfix1` and later, up to `1.1.0`. Earlier releases are not
+published there; deploy one of these instead.
 
 ```bash
-VERSION=1.0.0
+VERSION=1.1.0
 curl -fsSL -o docker-compose.prod.yml \
   "https://raw.githubusercontent.com/sctsivali/orcastra-docs/main/installer/orcastra_full_install/assets/cmp/${VERSION}/docker-compose.prod.yml"
 ```
@@ -101,8 +101,8 @@ lose data rather than features.
     # =============================================================================
     # Orcastra CMP - Production Docker Compose
     # =============================================================================
-    # USE THIS for on-prem deployment (pulls pre-built images from Docker Hub)
-    # DO NOT use docker-compose.yml (that's for development/building from source)
+    # On-prem deployment from the published images on Docker Hub.
+    # docker-compose.yml is for development and builds from source.
     #
     # Production ports:
     #   Frontend: 4321
@@ -114,12 +114,28 @@ lose data rather than features.
     #   docker compose -f docker-compose.prod.yml logs -f
     # =============================================================================
 
+    # Container logs: the json-file driver Fluent Bit tails (/var/lib/docker/containers/*/*.log),
+    # rotated so `docker logs` and the disk stay bounded whatever the host's daemon.json says. Five
+    # 50 MB files keep about a day of backend output at production volume.
+    x-logging: &default-logging
+      driver: json-file
+      options:
+        max-size: "50m"
+        max-file: "5"
+
     services:
       # PostgreSQL Database
       postgres:
-        image: postgres:17-alpine
+        logging: *default-logging
+        image: postgres:17.12-alpine@sha256:69bacad2d537e24ac7f3e54cf875c3f0c2e8a985a40db3f63d27ab777748cd67
         container_name: ${CONTAINER_PREFIX:-orcastra-dashboard}-postgres
         restart: always
+        security_opt:
+          - no-new-privileges:true
+        # important: published on loopback unless POSTGRES_BIND says otherwise. The backend uses the
+        # compose network, and Docker-published ports bypass the host firewall. POSTGRES_PORT is
+        # deliberately not read: older env files held a bare port there, which published the database
+        # on every interface.
         ports:
           - "${POSTGRES_BIND:-127.0.0.1}:${POSTGRES_HOST_PORT:-5432}:5432"
         environment:
@@ -128,6 +144,18 @@ lose data rather than features.
           - POSTGRES_DB=${POSTGRES_DB}
         volumes:
           - postgres-data:/var/lib/postgresql/data
+        # important: Docker's default /dev/shm is 64 MiB. Every pooled connection that has run a
+        # parallel query keeps about 1.2 MiB there for its lifetime, and four backend workers hold about
+        # 80 connections, so the default runs out and queries fail with "could not resize shared memory
+        # segment". Raise it with POSTGRES_SHM_SIZE when max_connections is raised.
+        shm_size: ${POSTGRES_SHM_SIZE:-256mb}
+        # important: the server log is shipped with every other container's. Terse leaves out DETAIL,
+        # HINT, QUERY and CONTEXT, where Postgres repeats the key or the whole row that failed (emails,
+        # addresses, key ids); the error, the constraint and the statement with its $n placeholders
+        # stay. A data error's own message (invalid input syntax for type uuid: "...") still quotes the
+        # input it could not convert. CIS PostgreSQL 3.1.22 leaves the level to the logging policy. To
+        # read DETAIL while investigating, a superuser can SET log_error_verbosity in that one session.
+        command: ["postgres", "-c", "log_error_verbosity=terse"]
         networks:
           - orcastra-dashboard
         healthcheck:
@@ -139,9 +167,18 @@ lose data rather than features.
 
       # Redis Cache
       redis:
-        image: redis:8-alpine
+        logging: *default-logging
+        # important: Redis loads a dump only from its own release or an older one. Earlier composes ran
+        # the floating redis:8-alpine, so a pin below what that tag served would refuse the dump and
+        # never start. Raise this pin; never lower it.
+        image: redis:8.12.2-alpine@sha256:7c001f908c1ff6b7cb87fabf75dce17abea4de0f4a4a1e26d94a43a7c2a4ddb2
         container_name: ${CONTAINER_PREFIX:-orcastra-dashboard}-redis
         restart: always
+        security_opt:
+          - no-new-privileges:true
+        # important: published on loopback unless REDIS_BIND says otherwise, and Redis has no
+        # password, so never bind it beyond the host. REDIS_PORT is deliberately not read: older env
+        # files held a bare port there, which published Redis on every interface.
         ports:
           - "${REDIS_BIND:-127.0.0.1}:${REDIS_HOST_PORT:-6381}:6379"
         command: redis-server --maxmemory 256mb --maxmemory-policy allkeys-lru
@@ -158,6 +195,7 @@ lose data rather than features.
 
       # Backend API (port: 8765)
       backend:
+        logging: *default-logging
         image: svlct/orcastra-dashboard:backend-${APP_VERSION:-latest}
         container_name: ${CONTAINER_PREFIX:-orcastra-dashboard}-backend
         restart: always
@@ -168,7 +206,10 @@ lose data rather than features.
         environment:
           - APP_VERSION=${APP_VERSION:-latest}
           - API_VERSION=${API_VERSION:-latest}
-          - DEBUG=${DEBUG:-false}
+          # DEBUG intentionally comes only from env_file: host tooling often exports a non-boolean
+          # DEBUG that Compose interpolation would pick up. Keep migrations on; set RUN_MIGRATIONS=false only
+          # for an application-only rollback across an additive schema.
+          - RUN_MIGRATIONS=${RUN_MIGRATIONS:-true}
           - DATABASE_URL=${DATABASE_URL}
           - AUTH_ENABLED=${AUTH_ENABLED:-true}
           - AUTHENTIK_ISSUER=${AUTHENTIK_ISSUER}
@@ -176,15 +217,17 @@ lose data rather than features.
           - AUTHENTIK_API_URL=${AUTHENTIK_API_URL:-}
           - AUTHENTIK_API_TOKEN=${AUTHENTIK_API_TOKEN:-}
           - ORCASTRA_DOMAIN=${ORCASTRA_DOMAIN:-orcastra.io}
-          # Worker count is tunable without a rebuild. Keep at 4 unless an incident calls for it:
-          # fewer workers doubles the blast radius of a single wedged event loop.
+          # Tunable without a rebuild. Keep at 4: fewer workers widens the impact of one wedged
+          # event loop.
           - WEB_CONCURRENCY=${WEB_CONCURRENCY:-4}
-          # Incident levers, tunable without a rebuild. Defaults live in
-          # app/services/lxd/proxy.py; set these only to override during an incident.
+          # Incident overrides; defaults live in app/services/lxd/proxy.py.
           - ORCASTRA_RAW_PROXY_TIMEOUT=${ORCASTRA_RAW_PROXY_TIMEOUT:-20}
           - ORCASTRA_PROXY_CONNECT_TIMEOUT=${ORCASTRA_PROXY_CONNECT_TIMEOUT:-15}
           - ORCASTRA_PROXY_POOL_WORKERS=${ORCASTRA_PROXY_POOL_WORKERS:-8}
           - ORCASTRA_LXD_RETRY_READ=${ORCASTRA_LXD_RETRY_READ:-false}
+          # The dashboard address a console link from an integration key opens on (POST
+          # /integrations/console-tickets). Defaults to the address people sign in on.
+          - PUBLIC_DASHBOARD_URL=${PUBLIC_DASHBOARD_URL:-${NEXTAUTH_URL:-}}
         volumes:
           - ./config:/app/config:rw
           - /var/orcastra/uploads:/app/uploads:rw
@@ -197,34 +240,28 @@ lose data rather than features.
             condition: service_healthy
           postgres:
             condition: service_healthy
-        # Resource limits. Settings > Dashboard Host reports these as the Backend Container
-        # figures, next to the machine's own under Host Machine.
-        # Measured, not guessed: four uvicorn workers sat at 587/524/461/446 MB under QA load,
-        # 2018 MB against a 2g cap, and the kernel OOM-killed two of them. That failure is silent
-        # (RestartCount stays 0, the healthcheck passes, no ERROR line is logged) and shows up
-        # only as dropped requests and severed console sessions. vm4 is specified at 8 GB, so the
-        # backend was simply under-provisioned. Scale this up further as clusters are added:
-        # per-worker memory grows with the number of registered clusters.
+        # Resource limits, also what Dashboard Host reports for the container. Four workers use
+        # roughly 2 GB under load, and an OOM-killed worker is silent (RestartCount stays 0, the
+        # healthcheck passes) apart from dropped requests and cut console sessions. Per-worker
+        # memory grows with the number of registered clusters, so raise this as clusters are added.
         mem_limit: ${BACKEND_MEM_LIMIT:-4g}
         cpus: ${BACKEND_CPUS:-2}
         healthcheck:
-          # Must stay in sync with backend/Dockerfile HEALTHCHECK. Compose wins at runtime, the
-          # Dockerfile value is what a bare `docker run` of the image gets.
-          # The probe carries its own 3s timeout: without one, a hung probe is indistinguishable
-          # from a hung app, which is the same defect class this release fixes in the app itself.
+          # Keep in sync with backend/Dockerfile HEALTHCHECK (used by a bare `docker run`). Its own
+          # 3s timeout keeps a hung probe distinguishable from a hung app.
           test: ["CMD", "python", "-c", "import sys,urllib.request; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:4050/health', timeout=3).status == 200 else 1)"]
           interval: 15s
           timeout: 5s
           retries: 5
           start_period: 120s
-        # Gives uvicorn's 20s graceful shutdown room to drain before Docker SIGKILLs it. Without
-        # this, Docker's 10s default cuts live terminal and console sessions on every deploy.
+        # Room for uvicorn's 20s graceful shutdown; Docker's 10s default would cut live terminal
+        # and console sessions on every deploy.
         stop_grace_period: 30s
         labels:
-          # Consumed by the autoheal sidecar below. restart:always only reacts to process exit,
-          # and the RC3 outage was a process that stayed alive while serving nothing: the
-          # healthcheck failed 4543 consecutive times with no actor subscribed to the signal.
+          # Opts in to the autoheal sidecar below.
           - "autoheal=true"
+        cap_drop:
+          - ALL
         security_opt:
           - no-new-privileges:true
         read_only: false
@@ -233,22 +270,35 @@ lose data rather than features.
 
       # Frontend (port: 4321)
       frontend:
+        logging: *default-logging
         image: svlct/orcastra-dashboard:frontend-${APP_VERSION:-latest}
         container_name: ${CONTAINER_PREFIX:-orcastra-dashboard}-frontend
         restart: always
+        # Runs as an unprivileged user and needs no capability.
+        cap_drop:
+          - ALL
+        security_opt:
+          - no-new-privileges:true
         ports:
           - "${FRONTEND_PORT:-4321}:2025"
         environment:
           - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL}
           - NEXT_PUBLIC_AUTHENTIK_LOGOUT_URL=${NEXT_PUBLIC_AUTHENTIK_LOGOUT_URL}
+          # Sidebar support links. Unset, the Orcastra project's issue tracker and forum are used.
+          # Runtime only, no rebuild.
+          - NEXT_PUBLIC_BUG_REPORT_URL=${NEXT_PUBLIC_BUG_REPORT_URL:-}
+          - NEXT_PUBLIC_COMMUNITY_URL=${NEXT_PUBLIC_COMMUNITY_URL:-}
+          # important: opt-in. The frontend re-emits these headers as the client IP the backend
+          # trusts, and this port is reachable directly, so enabling it without a real reverse
+          # proxy lets a caller pick the address it is rate-limited and audited by.
           - FORWARD_CLIENT_IP_HEADERS=${FORWARD_CLIENT_IP_HEADERS:-false}
+          # enforce (default) or report-only: the switch back if the nonce script-src blocks a page.
           - CSP_SCRIPT_POLICY=${CSP_SCRIPT_POLICY:-enforce}
           - TRUSTED_CLIENT_IP_HEADERS=${TRUSTED_CLIENT_IP_HEADERS:-cf-connecting-ip,true-client-ip,cf-connecting-ipv6,x-forwarded-for,x-real-ip}
-          # Internal Docker URL for server-side API proxying (avoids external DNS/firewall issues)
+          # Internal Docker URL for server-side API proxying
           - INTERNAL_BACKEND_URL=http://backend:4050
-          # Regions map basemap. Left unset the dashboard draws the outline map bundled with
-          # the image: no outbound request, no API key, works air-gapped. Point MAP_TILE_URL at
-          # an XYZ tile template to use your own provider instead. Runtime only, no rebuild.
+          # Regions map basemap. Unset, the bundled outline map is drawn (no outbound request,
+          # works air-gapped). MAP_TILE_URL takes an XYZ tile template. Runtime only, no rebuild.
           - MAP_TILE_URL=${MAP_TILE_URL:-}
           - MAP_TILE_URL_DARK=${MAP_TILE_URL_DARK:-}
           - MAP_TILE_ATTRIBUTION=${MAP_TILE_ATTRIBUTION:-}
@@ -267,15 +317,10 @@ lose data rather than features.
           backend:
             condition: service_healthy
         healthcheck:
-          # Must stay in sync with frontend/Dockerfile HEALTHCHECK. Compose wins at runtime, the
-          # Dockerfile value is what a bare `docker run` of the image gets.
-          # Liveness only: /healthz answers from the process and calls nothing. The probe is Node's
-          # http.get, which never follows a redirect, so a 3xx is a failure that shows in
-          # `docker inspect` rather than a hidden hop. The previous wget --spider of `/` followed the
-          # auth redirect to NEXTAUTH_URL through the public edge, so an edge 502 marked a working
-          # container unhealthy and autoheal (5 s interval, no backoff) restarted it in a loop.
-          # start_period 60s: the entrypoint rewrites `.next` in place before Node listens, and that
-          # has passed 30 s on a loaded VM; a passing probe ends the start period early.
+          # Keep in sync with frontend/Dockerfile HEALTHCHECK (used by a bare `docker run`).
+          # Liveness only: /healthz answers from the process and calls nothing, and Node's http.get
+          # never follows a redirect, so the probe cannot depend on the public edge. start_period
+          # 60s: the entrypoint rewrites `.next` before Node listens, which can exceed 30s.
           test: ["CMD", "node", "-e", "require('http').get({host:'127.0.0.1',port:2025,path:'/healthz',timeout:5000},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1)).on('timeout',()=>process.exit(1))"]
           interval: 30s
           timeout: 5s
@@ -284,14 +329,15 @@ lose data rather than features.
         labels:
           - "autoheal=true"
 
-      # Fluent Bit Log Collector (Sidecar)
+      # Fluent Bit sidecar: ships container logs to OpenSearch
       fluent-bit:
+        logging: *default-logging
         image: fluent/fluent-bit:5.2.1@sha256:8db4e4fc1009fd6dabac7e6a3366ad006ca0c3a140ea938db79044d52964943d
         container_name: ${CONTAINER_PREFIX:-orcastra-dashboard}-fluent-bit
         restart: always
-        # The release image is distroless: no shell, no curl. It runs as root only to read the
-        # root-owned container logs, so every capability is dropped and the root filesystem is
-        # read-only; the buffers live on the data volume.
+        # The release image is distroless: no shell, no curl. It runs as root only so it can read the
+        # root-owned container logs (owner bits, no capability needed), so every capability is dropped,
+        # the root filesystem is read-only and the buffers live on the data volume.
         read_only: true
         cap_drop:
           - ALL
@@ -303,7 +349,7 @@ lose data rather than features.
           - ./config/fluent-bit/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
           - ./config/fluent-bit/parsers.conf:/fluent-bit/etc/parsers.conf:ro
           - ./config/fluent-bit/parse_json.lua:/fluent-bit/etc/parse_json.lua:ro
-          # Public CA of VM 3 (VM 3 Step 5), used to verify OpenSearch's certificate.
+          # The CA the OpenSearch outputs verify the server with (tls.ca_file in fluent-bit.conf).
           - ./config/fluent-bit/orcastra-logging-ca.pem:/fluent-bit/etc/orcastra-logging-ca.pem:ro
           - fluent-bit-data:/fluent-bit/data
           - /var/lib/docker/containers:/var/lib/docker/containers:ro
@@ -313,38 +359,32 @@ lose data rather than features.
           - OPENSEARCH_PORT=${OPENSEARCH_PORT:-9200}
           - OPENSEARCH_USER=${OPENSEARCH_USER:-fluentbit}
           - OPENSEARCH_PASSWORD=${OPENSEARCH_PASSWORD:?OPENSEARCH_PASSWORD is required}
+          # Disk buffer per log stream while OpenSearch is unavailable (storage.total_limit_size in
+          # config/fluent-bit/fluent-bit.conf). The defaults need 14G free on the host.
+          - FLUENT_BIT_ACCESS_BUFFER_LIMIT=${FLUENT_BIT_ACCESS_BUFFER_LIMIT:-2G}
+          - FLUENT_BIT_AUDIT_BUFFER_LIMIT=${FLUENT_BIT_AUDIT_BUFFER_LIMIT:-8G}
+          - FLUENT_BIT_APP_BUFFER_LIMIT=${FLUENT_BIT_APP_BUFFER_LIMIT:-4G}
         networks:
           - orcastra-dashboard
         depends_on:
           - backend
           - frontend
-        # No container healthcheck: the image has no client to run one. The dashboard's Host
-        # Health reads Fluent Bit's own counters on :2020 instead.
 
-      # Watchdog that restarts containers Docker has marked unhealthy.
+      # Restarts containers Docker marks unhealthy. `restart: always` only reacts to a process
+      # exit, while a uvicorn with every event loop blocked stays alive and serves nothing.
       #
-      # Why this exists: `restart: always` only reacts to a process EXIT. A uvicorn whose event
-      # loops are all blocked stays alive and serves nothing, so it never restarts itself. The
-      # healthcheck detected exactly that and failed 4543 consecutive times with nothing
-      # subscribed to the signal, which is how a fault became a 50 hour outage.
-      #
-      # This is defence in depth, not the fix. The fix is that outbound cluster calls are now
-      # bounded and off the event loop.
-      #
-      # Opt-in by label on purpose, never AUTOHEAL_CONTAINER_LABEL=all. Notably NOT labelled:
+      # Opt-in by label, never AUTOHEAL_CONTAINER_LABEL=all. Not labelled:
       #   postgres/redis - restarting a datastore on a health blip is worse than the blip
-      #   fluent-bit     - its healthcheck goes red when OpenSearch is unreachable, so labelling
-      #                    it would restart-storm the log shipper through any OpenSearch outage
-      #                    and discard its buffers on each cycle
+      #   fluent-bit     - no container healthcheck (distroless image); Host Health reads its
+      #                    counters, and a restart would discard its buffers
       #
-      # Docker's own start_period is the anti-loop guard: during it a container reports `starting`
-      # and never `unhealthy`, so a container that cannot boot is restarted at most once per cycle
-      # rather than in a tight loop.
+      # start_period prevents restart loops: a container reports `starting`, never `unhealthy`,
+      # until it has had time to boot.
       #
-      # note: mounting docker.sock grants this container root-equivalent control of the host.
-      # network_mode: none removes its only exfiltration path, since it talks to the daemon over
-      # a unix socket and needs no network at all.
+      # important: docker.sock gives this container root-equivalent control of the host.
+      # network_mode: none removes its only exfiltration path; it needs only the unix socket.
       autoheal:
+        logging: *default-logging
         image: willfarrell/autoheal:1.2.0
         container_name: ${CONTAINER_PREFIX:-orcastra-dashboard}-autoheal
         restart: always
@@ -391,7 +431,7 @@ Create `config/fluent-bit/fluent-bit.conf`:
         HTTP_Listen        0.0.0.0
         HTTP_Port          2020
         Health_Check       On
-        # Mark container unhealthy when shipping bursts errors / failed retries.
+        # /api/v1/health turns red when shipping bursts errors / failed retries.
         HC_Errors_Count    5
         HC_Retry_Failure_Count  5
         HC_Period          60
@@ -414,15 +454,6 @@ Create `config/fluent-bit/fluent-bit.conf`:
         Skip_Long_Lines   On
         Refresh_Interval  5
         Read_from_Head    False
-        storage.type      filesystem
-
-    [INPUT]
-        Name              forward
-        Listen            0.0.0.0
-        Port              24224
-        Tag               forward.raw
-        Buffer_Chunk_Size 1M
-        Buffer_Max_Size   6M
         storage.type      filesystem
 
     [FILTER]
@@ -463,30 +494,6 @@ Create `config/fluent-bit/fluent-bit.conf`:
         Match             docker.raw
         Rule              $log_type ^(app)$ log.app true
         Emitter_Name      emit_app
-        Emitter_Storage.type   filesystem
-        Emitter_Mem_Buf_Limit  10M
-
-    [FILTER]
-        Name              rewrite_tag
-        Match             forward.raw
-        Rule              $log_type ^(access)$ log.access true
-        Emitter_Name      emit_fwd_access
-        Emitter_Storage.type   filesystem
-        Emitter_Mem_Buf_Limit  10M
-
-    [FILTER]
-        Name              rewrite_tag
-        Match             forward.raw
-        Rule              $log_type ^(audit)$ log.audit true
-        Emitter_Name      emit_fwd_audit
-        Emitter_Storage.type   filesystem
-        Emitter_Mem_Buf_Limit  10M
-
-    [FILTER]
-        Name              rewrite_tag
-        Match             forward.raw
-        Rule              $log_type ^(app)$ log.app true
-        Emitter_Name      emit_fwd_app
         Emitter_Storage.type   filesystem
         Emitter_Mem_Buf_Limit  10M
 
@@ -576,7 +583,8 @@ Create `config/fluent-bit/fluent-bit.conf`:
 
 Create `config/fluent-bit/orcastra-logging-ca.pem` with the content of `certs/root-ca.pem` from
 VM 3 (VM 3 Step 11 prints it). The file must exist before the stack starts: if it is missing,
-Docker creates a directory in its place and Fluent Bit cannot verify OpenSearch.
+Docker creates a directory in its place and Fluent Bit cannot verify OpenSearch. The compose file mounts
+it from 1.1.0; with an earlier release, add the mount to the `fluent-bit` service yourself.
 
 ```bash
 nano config/fluent-bit/orcastra-logging-ca.pem    # paste the certificate, including the BEGIN/END lines
@@ -642,7 +650,12 @@ Create `config/fluent-bit/parsers.conf`:
 
 Nested JSON in the Docker `log` field is lifted to top-level fields by the built-in
 `[FILTER] Name nest` / `Operation lift` step already defined in `fluent-bit.conf`. The
-pipeline does not use a Lua script, so none needs to be created or mounted.
+pipeline does not use a Lua script. The compose file still mounts one, so create it empty;
+otherwise Docker creates a directory with that name:
+
+```bash
+touch config/fluent-bit/parse_json.lua
+```
 
 ---
 
@@ -731,7 +744,7 @@ INTERNAL_BACKEND_URL=http://backend:4050
 
 # === Vault (VM 2) ===
 VAULT_ENABLED=true
-# https with the CA from the Vault guide, copied to config/vault-ca.pem (CMP 1.0.3 and later).
+# https with the CA from the Vault guide, copied to config/vault-ca.pem (CMP 1.1.0 and later).
 # An older release cannot verify it: use http:// and leave VAULT_CACERT empty.
 VAULT_ADDR=https://<VM2_IP>:8200
 VAULT_CACERT=/app/config/vault-ca.pem

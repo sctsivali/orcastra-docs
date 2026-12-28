@@ -30,15 +30,14 @@ to upgrade to. Everything else works on any supported build.
 
 | Feature | Incus feature releases | Incus 7.0 LTS | Incus 6.0 LTS |
 |---------|------------------------|---------------|---------------|
-| File explorer | 7.3 or later | 7.0.2 or later | 6.0.7 or later |
-| My Keys | 7.6 or later | 7.0.3 or later | 6.0.8 or later |
-| Migration Center | 7.6 or later | 7.0.3 or later | 6.0.8 or later |
-| Image upload on a cluster shared with another organization, or by an integration key | 7.6 or later | 7.0.3 or later | 6.0.8 or later |
+| File explorer | 7.7 or later | none yet | none yet |
+| My Keys | 7.7 or later | none yet | none yet |
+| Migration Center | 7.7 or later | none yet | none yet |
+| Image upload on a cluster shared with another organization, or by an integration key | 7.7 or later | none yet | none yet |
 
-The 7.6 row follows the Incus security advisories published on 29 October 2026. Their fixes reached
-the LTS branches after 7.0.2 and 6.0.7 were tagged, so an LTS server shows **Security update** on
-its cluster card until the next LTS point release is installed. The card says so when that release
-is not out yet.
+The table is for CMP 1.1.0. It follows the Incus security advisories fixed in 7.7. On 28 December 2026 no
+LTS release with those fixes was out (the newest tags were 7.0.2 and 6.0.7), so an LTS server shows
+**Security update** on its cluster card and these features stay off there. CMP 1.0.2 accepted 7.6.
 
 Migration Center still admits a build you have reviewed yourself when it is listed in
 `MIGRATION_BUILD_ALLOW`, as on LXD.

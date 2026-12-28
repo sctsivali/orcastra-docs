@@ -6,7 +6,7 @@ This is meant for a billing or client-area module (WHMCS, for example) that sell
 
 ## Availability
 
-Development branch after 1.0.2. Not in a release yet.
+CMP 1.1.0 and later.
 
 ---
 

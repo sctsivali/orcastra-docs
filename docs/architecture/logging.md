@@ -92,7 +92,7 @@ Fluent Bit is configured for enterprise-grade durability so multi-day OpenSearch
 | `storage.backlog.mem_limit` | `512M` | Headroom for in-flight retries during transient slowness. |
 | `storage.total_limit_size` (per output) | audit `8G`, app `4G`, access `2G` | Per-stream disk backlog ceiling, audit gets the largest budget. |
 | `net.connect_timeout` / `net.keepalive` | `10s` / on | Detect stalled OpenSearch connections quickly. |
-| `HC_Errors_Count` / `HC_Retry_Failure_Count` | `5` over `60s` | Fluent Bit `/api/v1/health` flips red on shipping failures, Docker marks the container unhealthy and restarts it. |
+| `HC_Errors_Count` / `HC_Retry_Failure_Count` | `5` over `60s` | Fluent Bit `/api/v1/health` flips red on shipping failures. From CMP 1.1.0 the container has no Docker healthcheck, because the image has no shell: Settings > Host Health reads the counters. Nothing restarts Fluent Bit, because a restart would discard its buffers. |
 
 The logging healthcheck is documented as a self-contained helper script in [Operations → Troubleshooting](../operations/troubleshooting.md#fluent-bit-cannot-write-to-opensearch). Copy it to each VM and wire it to cron or your alerting system.
 

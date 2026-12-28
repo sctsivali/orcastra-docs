@@ -6,14 +6,14 @@ An OrcaHub connection authenticates to Orcastra CMP with an integration key: a p
 
 ## Availability
 
-This page describes the current development branch. Check which release your deployment runs (`APP_VERSION` in its `.env`, which selects the images it starts; see [Upgrading](upgrading.md)) against this table:
+Check which release your deployment runs (`APP_VERSION` in its `.env`, which selects the images it starts; see [Upgrading](upgrading.md)) against this table:
 
 | What | Available from |
 |---|---|
 | Ownership itself: only the owner key syncs, updates members and policies, and provisions for an organization | 1.0.0-RC4-hotfix2 and earlier |
 | **Rotate Secret** (dashboard and API) and the on-demand organization refresh | 1.0.0-RC4-hotfix2, with older rotation rules: a key's creator may rotate it whatever clusters it grants, there is no own-organization rule, and callback URLs are not tied to the secret |
 | The rotation rules and callback binding on this page, ownership on key cards and in **Synced Organizations**, **Transfer Owner**, the revoke and delete refusals, several owner keys and two-key enrollment | 1.0.0-RC4-hotfix3 |
-| Everything that depends on capabilities (`inventory.read`, `org.sync`, `tenant.provision`, the `key_cannot_sync` and `provisioning_would_stop` refusals), add-on credentials, `whoami`, and the `cluster_failover_config.v1` feature | Not released yet: development branch after 1.0.0-RC4-hotfix3 |
+| Everything that depends on capabilities (`inventory.read`, `org.sync`, `tenant.provision`, the `key_cannot_sync` and `provisioning_would_stop` refusals), add-on credentials, `whoami`, and the `cluster_failover_config.v1` feature | 1.0.0 |
 
 On 1.0.0-RC4-hotfix3, which has neither capabilities nor add-ons, every condition on this page that names a capability or an add-on does not apply: any active OrcaHub key that is not the current owner can receive an organization.
 

@@ -84,18 +84,18 @@ graph TB
 
 | Container | Image | Port | Purpose |
 |---|---|---|---|
-| `opensearch-node1` | `opensearchproject/opensearch:3.5.0` | 9200 | Search & analytics engine |
-| `opensearch-dashboards` | `opensearchproject/opensearch-dashboards:3.5.0` | 5601 | Visualization UI |
+| `opensearch-node1` | `opensearchproject/opensearch:3.10.1` | 9200 | Search & analytics engine |
+| `opensearch-dashboards` | `opensearchproject/opensearch-dashboards:3.10.0` | 5601 | Visualization UI |
 
 ### VM 4 - Orcastra CMP
 
 | Container | Image | Port | Purpose |
 |---|---|---|---|
-| `postgres` | `postgres:17-alpine` | 5432 | Application database |
-| `redis` | `redis:8-alpine` | 6379 | Cache, rate limiting |
+| `postgres` | `postgres:17.12-alpine` | 5432 | Application database |
+| `redis` | `redis:8.12.2-alpine` | 6379 | Cache, rate limiting |
 | `backend` | `svlct/orcastra-dashboard:backend-*` | 8765 → 4050 | REST API (FastAPI) |
 | `frontend` | `svlct/orcastra-dashboard:frontend-*` | 4321 → 2025 | Web UI (Next.js) |
-| `fluent-bit` | `fluent/fluent-bit:4.2.2-debug` | 2020 | Log collection sidecar |
+| `fluent-bit` | `fluent/fluent-bit:5.2.1` | 2020 | Log collection sidecar |
 
 ---
 

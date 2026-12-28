@@ -73,5 +73,4 @@ These ports are **not** forwarded externally - they are used only within their r
 |---|---|---|
 | `5432` | PostgreSQL | VM 4 |
 | `6379` | Redis | VM 4 |
-| `24224` | Fluent Bit Forward | VM 4 |
-| `2020` | Fluent Bit Health | VM 4 |
+| `2020` | Fluent Bit counters | VM 4 |

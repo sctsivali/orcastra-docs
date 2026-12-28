@@ -169,7 +169,7 @@ holder outside the parties that already hold it. The audit reads the whole clust
 every project to be restricted and isolated, which a stock LXD `default` project is not.
 
 - CMP 1.0.0 runs this audit on every new buyer, so every new purchase on a stock cluster is refused.
-  The fix is on the development branch and ships with the next release: a buyer organization the
+  CMP 1.0.1 fixes it: a buyer organization the
   provisioning key owns joins that key's party, and a purchase on a cluster that party alone holds
   is not audited whole. What the buyer reaches is still checked: the purchased project's instances,
   and the `default` profile they inherit when the project has no profiles of its own, must not be

@@ -87,7 +87,7 @@ Move `ca-key.pem` off this VM once the certificate exists. Copy `ca.pem` to VM 4
 `config/vault-ca.pem` (Step 7 of that guide reads it through `VAULT_CACERT`), and run the
 `vault` commands below with `VAULT_CACERT=/opt/vault/tls/ca.pem` and `https://` in `VAULT_ADDR`.
 
-!!! warning "CMP releases before 1.0.3"
+!!! warning "CMP releases before 1.1.0"
     They cannot verify a private CA. With one of them, use `tls_disable = 1` in the listener,
     `http://` in `api_addr`, `cluster_addr` and `VAULT_ADDR`, and leave `VAULT_CACERT` empty;
     the traffic then relies on the bridge firewall alone.

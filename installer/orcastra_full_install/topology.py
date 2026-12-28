@@ -49,6 +49,7 @@ CLOUDFLARED_DEB_SHA256 = {
 # 1.0.0-RC4-hotfix1 are not offered: their frontend healthcheck follows the sign-in redirect
 # to the public URL, so autoheal restarts the frontend in a loop.
 CMP_COMPOSE_SHA256 = {
+    "1.1.0": "5fa12fb7c39e3f874336f6fc95c022d46c5ba2209a6afc88701683d1e9f92843",
     "1.0.2": "a89880fc46c0cd5c0e8154da84998ac37a6d6385477c1bedeb6e0cc86168d387",
     "1.0.1": "a89880fc46c0cd5c0e8154da84998ac37a6d6385477c1bedeb6e0cc86168d387",
     "1.0.0": "a89880fc46c0cd5c0e8154da84998ac37a6d6385477c1bedeb6e0cc86168d387",
@@ -68,7 +69,7 @@ def resolve_version(value: str) -> str:
 # The first CMP release that verifies Vault's certificate against VAULT_CACERT (its backend
 # core/vault_tls.py). Vault listens on TLS only when the CMP it serves can trust it; an older
 # release keeps the private-bridge HTTP listener rather than lose Vault altogether.
-VAULT_TLS_SINCE = "1.0.3"
+VAULT_TLS_SINCE = "1.1.0"
 
 
 def _release_key(version: str):

@@ -12,6 +12,14 @@ This section covers post-deployment operations: domain configuration, networking
 
     [:octicons-arrow-right-24: Upgrading](upgrading.md)
 
+-   :material-account-group:{ .lg .middle } **Members and Cluster Access**
+
+    ---
+
+    Where a new cluster goes, how to ask for access to one, and what ends when a person leaves
+
+    [:octicons-arrow-right-24: Members and Access](members-and-access.md)
+
 -   :material-key-chain:{ .lg .middle } **Integration Keys and Ownership**
 
     ---

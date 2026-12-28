@@ -19,7 +19,7 @@ Set these once and reuse them:
 
 ```bash
 cd /opt/orcastra-dashboard          # wherever docker-compose.prod.yml and .env live
-VERSION=1.0.0                       # the release you are moving to
+VERSION=1.1.0                       # the release you are moving to
 ```
 
 A deployment made by the [Full installer](../deployment/automated-install.md) runs the CMP in
@@ -44,9 +44,8 @@ curl -fsSL -o docker-compose.prod.yml.new \
   "https://raw.githubusercontent.com/sctsivali/orcastra-docs/main/installer/orcastra_full_install/assets/cmp/${VERSION}/docker-compose.prod.yml"
 ```
 
-The compose files are published for `1.0.0-RC4-hotfix1`, `1.0.0-RC4-hotfix2`,
-`1.0.0-RC4-hotfix3` and `1.0.0`. Releases before those have no published compose file, so a
-move must target one of them.
+The compose files are published for `1.0.0-RC4-hotfix1` and every later release. Releases before
+that one have no published compose file, so a move must target one of these.
 
 Then run whatever preflight tooling your team keeps on the deployment VM against it. Operator
 tooling is not distributed from this repository: it holds credentials paths and deployment
@@ -175,9 +174,9 @@ published backend and frontend under a single tag had been built eight days apar
 docker exec orcastra-dashboard-postgres \
   psql -U orcastra -d orcastra_dashboard -tAc 'SELECT version_num FROM alembic_version'
 
-curl -s http://127.0.0.1:8765/        | python3 -m json.tool   # version, build_commit, build_date
+curl -s http://127.0.0.1:8765/        | python3 -m json.tool   # name and version
 curl -s http://127.0.0.1:8765/health  | python3 -m json.tool
-docker compose -f docker-compose.prod.yml ps                   # every service healthy
+docker compose -f docker-compose.prod.yml ps                   # every service healthy; Fluent Bit only "Up" from 1.1.0
 ```
 
 Then sign in as each role that can reach the features you care about and confirm the pages
@@ -232,6 +231,72 @@ apart in how much they change, so going back one release can be a far larger reg
 one side than the other. Check the release notes.
 
 ---
+
+## Upgrading to 1.1.0
+
+1.1.0 is a security release. It replaces the compose file, moves Postgres, Redis and Fluent Bit to pinned
+versions and runs eleven schema steps, so follow the steps on this page in full. From 1.0.1 or 1.0.0, read
+[Upgrading to 1.0.2](#upgrading-to-102) and the sections under it as well. A 1.0.0-RC4 hotfix goes to 1.0.2
+first.
+
+### Before the upgrade
+
+| Check | What to do |
+|---|---|
+| Redis only goes up | Redis cannot read data written by a newer Redis. Compare `docker exec orcastra-dashboard-redis redis-server --version` with the 8.12.2 that 1.1.0 pins. If yours is newer, stop: Redis would not start. Never set the Redis tag to an older version by hand. |
+| Local edits in the compose file | The new file replaces them. Move them to a second compose file first and name both files on every `docker compose` command. The mount of `orcastra-logging-ca.pem` that the VM 4 guide asked for is part of the 1.1.0 file. |
+| OrcaHub goes first | If this deployment sells through OrcaHub, update OrcaHub before Orcastra. An OrcaHub from before 26 December 2026 does not read which organization a member change is for, and it stops sending an organization's member list for 30 minutes when one person on it is held back. |
+| One account per email address | After the upgrade an email address belongs to the identity provider account that signs in with it first. If two accounts there share an address, the second one is refused. Look for duplicates in Authentik before you start. |
+| Hypervisor versions | Some features now need an LXD or Incus build with the November 2026 security fixes. See [Builds each feature needs](#builds-each-feature-needs) below. |
+| Running work | Recreating the backend cuts off a rebuild, a migration, an upload and an image export. Check Operations and wait until none runs. |
+| Autoheal | Stop it before the backend starts (`docker compose -f docker-compose.prod.yml stop autoheal`). One schema step builds an index on the console session log. On a log of several gigabytes that takes minutes, and autoheal would restart a backend that is still migrating. `up -d` starts autoheal again. |
+
+### What changes
+
+| Change | What to do |
+|---|---|
+| Every service is recreated | The volumes stay. Users stay signed in. |
+| Fluent Bit 5.2.1 has no health state | The image has no shell, so `docker compose ps` shows it as running without a health state. Settings > Host Health reads its counters. The container runs with a read-only root and no capabilities. Its unused input on port 24224 is gone from the guide's config; an older `fluent-bit.conf` that still has it works. |
+| Postgres logs are shorter | `log_error_verbosity=terse` leaves out the lines where Postgres repeats the failed row, because the logs are shipped. |
+| Client address behind a proxy | Orcastra believes a client address only from its own frontend, and takes the last address in `X-Forwarded-For` that is not one of `TRUSTED_PROXY_CIDRS`. With a CDN in front of nginx, add the CDN's ranges to `TRUSTED_PROXY_CIDRS`, or every user is recorded with the CDN's address. If you renamed the `frontend` service, set `FRONTEND_PROXY_HOSTS` to its new name. |
+| Vault over TLS | `VAULT_CACERT` names the CA of Vault's certificate. Leave it empty for a public certificate or plain http. |
+| Removing a person ends what they made | Removing somebody from an organization, or taking their Partner role, also ends the API keys and cluster certificates they made there. Before you remove a person whose key an integration uses, have somebody else rotate that key. See [Members and Cluster Access](members-and-access.md). |
+| Who may remove a Partner | Only an Administrator or the person who created the organization. For an organization OrcaHub manages, an OrcaHub platform admin does it there. |
+| A new cluster has a named owner | The registration page has a **Belongs To** field. `POST /clusters/register` accepts `organization_id` or `own_name`, and answers 409 to a Partner who has to choose and named neither. A script that registers clusters may need one of them. |
+| One server, one cluster | A server that is already registered cannot be registered again under another Cluster ID. |
+| Line breaks in configuration | A configuration value with a line break or a control character is refused, except in `cloud-init.*`, `user.*`, `image.*`, `raw.*` and the two `security.syscalls` lists. |
+| Desktop control consent | Only a Partner of the organization or an Administrator changes it. Tenants see it read-only. |
+| Missing key headers answer 401 | An integration request without `X-API-Key-ID` or `X-API-Key-Secret` answered 422 before. |
+| Sign-in history is stored | Time, browser and address of each sign-in are kept for 365 days (`ACCOUNT_SIGN_IN_RETENTION_DAYS`). Each person sees their own under Settings > Account. |
+| Images up to 30 GiB | `IMAGE_UPLOAD_MAX_BYTES` now defaults to 30 GiB. A value in your `.env` wins. The host needs that much free space plus 2 GiB. |
+
+### Builds each feature needs
+
+A cluster on an older build keeps working. Only these features are switched off on it, with a message that
+names the running build and the one to install.
+
+| Feature | LXD | Incus |
+|---|---|---|
+| File explorer, Migration Center, and image upload by an integration key or on a cluster another organization shares | 5.0.12, 5.21.10 or 6.10.2 | 7.7 |
+| New keys in My Keys | 5.0.13, 5.21.11 or 6.10.3 | 7.7 |
+
+No Incus 6.0 or 7.0 LTS release has these fixes yet, so both are refused at every patch level.
+
+### Going back to 1.0.2
+
+Pinning the old tag is not enough. The 1.0.2 image does not know the new schema, and the Redis it ran may
+not read the data 8.12.2 wrote.
+
+1. Take a full `pg_dump` first. The next step deletes what only 1.1.0 stores: sign-in history, the account
+   each address is bound to, access requests and View Only grants, app credential sources, and removals that
+   OrcaHub or a cluster has not confirmed yet.
+2. Stop the backend, the frontend and autoheal. Downgrade with the 1.1.0 image:
+   `docker compose -f docker-compose.prod.yml run --rm --no-deps -e RUN_MIGRATIONS=false backend alembic downgrade 047_org_cluster_granted_by`.
+   Everything else written since the upgrade stays.
+3. Put the earlier compose file and `.env` back, but keep `redis:8.12.2-alpine` as the Redis image.
+4. Start the stack. End by hand the access of anybody whose removal was still waiting in step 1.
+
+From 1.0.0 the downgrade target is `046_forget_deregistered_records`.
 
 ## Upgrading to 1.0.2
 

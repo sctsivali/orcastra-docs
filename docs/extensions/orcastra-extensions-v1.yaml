@@ -577,6 +577,13 @@ components:
           default: 0
           title: Members Created
           type: integer
+        members_left_out:
+          description: Addresses removed in Orcastra whose removal OrcaHub has not confirmed. They got
+            nothing.
+          items:
+            type: string
+          title: Members Left Out
+          type: array
         org_created:
           default: false
           title: Org Created
@@ -700,6 +707,7 @@ components:
           title: Body
         cluster_id:
           description: Target cluster ID
+          maxLength: 255
           title: Cluster Id
           type: string
         external_user_email:
@@ -716,6 +724,7 @@ components:
           title: External User Id
         method:
           description: 'HTTP method: GET, POST, PUT, DELETE, PATCH'
+          maxLength: 16
           title: Method
           type: string
         path:
@@ -725,7 +734,8 @@ components:
           type: string
         project:
           anyOf:
-          - type: string
+          - maxLength: 255
+            type: string
           - type: 'null'
           description: LXD project (added to query params)
           title: Project
@@ -936,6 +946,21 @@ components:
             type: object
           title: Instances
           type: array
+        members_held:
+          default: 0
+          description: 'Members named in this push that were left out on purpose: they were removed in
+            Orcastra and the app has not taken that removal yet, or took it within the last minute. members_synced
+            and members_held add up to the members sent to be added, unless some could not be written.
+            Send the list again later: whether they come back is decided then.'
+          title: Members Held
+          type: integer
+        members_remove_failed:
+          default: 0
+          description: Removals named in this push that were not carried out and should be sent again.
+            A member already gone, an organization unknown here and a member added in Orcastra do not
+            count.
+          title: Members Remove Failed
+          type: integer
         members_removed:
           default: 0
           description: Number of members removed
@@ -1287,19 +1312,6 @@ paths:
       description: What this credential is installed as, what it may reach, and its resolved settings.
         Poll this to converge after a missed event.
       operationId: get_extensions_self
-      parameters:
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -1339,18 +1351,6 @@ paths:
           - type: 'null'
           description: Narrow to one cluster
           title: Cluster Id
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -1386,18 +1386,6 @@ paths:
           - type: 'null'
           description: Narrow to one cluster
           title: Cluster Id
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -1422,19 +1410,6 @@ paths:
         seconds, without a dashboard login. Requires the `console.open` capability and `write` on the
         cluster for the project.
       operationId: post_integrations_console_tickets
-      parameters:
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
       requestBody:
         content:
           application/json:
@@ -1466,19 +1441,6 @@ paths:
         key and its secret; when the secret verifies and the key could own the organization, it joins
         the owner set. Idempotent. 404 unless INTEGRATION_MULTI_OWNER_ENABLED is on.
       operationId: post_integrations_external_organizations_owner_keys
-      parameters:
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       requestBody:
         content:
           application/json:
@@ -1540,18 +1502,6 @@ paths:
         schema:
           title: External Id
           type: string
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -1583,18 +1533,6 @@ paths:
         required: true
         schema:
           title: External Id
-          type: string
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
           type: string
       responses:
         '200':
@@ -1631,18 +1569,6 @@ paths:
           - type: 'null'
           description: Filter by organization external ID
           title: Org External Id
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -1666,19 +1592,6 @@ paths:
     post:
       description: Push tenant access policies from OrcaHub to Orcastra. Requires valid API key.
       operationId: post_integrations_external_sync_policies
-      parameters:
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       requestBody:
         content:
           application/json:
@@ -1704,22 +1617,73 @@ paths:
       - Integrations - External
       x-orcastra-capabilities:
       - tenant.provision
+  /integrations/image-exports/{fingerprint}:
+    get:
+      description: 'Streams a unified image from the cluster''s image store as application/octet-stream.
+        The SHA-256 of the body equals the fingerprint. `Range: bytes=N-` answers 206 with the rest from
+        byte N, or 200 with the whole image when the cluster cannot start part-way. Requires the `image.export`
+        capability and `write` on the cluster for the project. Answers 503 `busy` while this server already
+        streams its share of exports, and 429 `key_busy` while this key already holds its share; retry
+        after Retry-After. A caller that stops reading, or a key that may no longer export, ends the stream
+        short.'
+      operationId: get_integrations_image_exports_by_fingerprint
+      parameters:
+      - in: path
+        name: fingerprint
+        required: true
+        schema:
+          title: Fingerprint
+          type: string
+      - description: Registered Cluster identifier
+        in: query
+        name: cluster_id
+        required: true
+        schema:
+          description: Registered Cluster identifier
+          maxLength: 253
+          minLength: 1
+          title: Cluster Id
+          type: string
+      - description: LXD project that holds the image
+        in: query
+        name: project
+        required: false
+        schema:
+          default: default
+          description: LXD project that holds the image
+          pattern: ^[a-zA-Z0-9][a-zA-Z0-9-]{0,62}$
+          title: Project
+          type: string
+      responses:
+        '200':
+          content:
+            application/octet-stream: {}
+          description: The image file
+        '206':
+          content:
+            application/octet-stream: {}
+          description: The rest of the image file
+        '409':
+          description: '`split_image`: stored as two files, cannot stream as one'
+        '413':
+          description: '`image_too_large`: larger than the export ceiling'
+        '416':
+          description: '`range_not_supported` or `range_past_end`'
+        '422':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HTTPValidationError'
+          description: Validation Error
+      security: *id001
+      summary: Download one private image from a cluster
+      tags:
+      - Integrations - External
+      x-orcastra-capabilities:
+      - image.export
   /integrations/image-uploads:
     post:
       operationId: post_integrations_image_uploads
-      parameters:
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       requestBody:
         content:
           application/json:
@@ -1754,18 +1718,6 @@ paths:
         schema:
           title: Session Id
           type: string
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -1793,18 +1745,6 @@ paths:
         schema:
           title: Session Id
           type: string
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -1831,18 +1771,6 @@ paths:
         required: true
         schema:
           title: Session Id
-          type: string
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
           type: string
       responses:
         '200':
@@ -1872,18 +1800,6 @@ paths:
         schema:
           title: Session Id
           type: string
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -1909,19 +1825,6 @@ paths:
         `retry_after` seconds. Requires the `instance.credentials` capability and `write` on the cluster
         for the project.'
       operationId: post_integrations_instance_credentials
-      parameters:
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       requestBody:
         content:
           application/json:
@@ -1958,19 +1861,6 @@ paths:
       description: 'The enabled credential sources: id, label, format and the keys each returns. Paths
         are not shown. Requires the `instance.credentials` capability.'
       operationId: get_integrations_instance_credentials_sources
-      parameters:
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -2048,18 +1938,6 @@ paths:
           minimum: 0
           title: Offset
           type: integer
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -2110,18 +1988,6 @@ paths:
           - type: 'null'
           description: Look only in this LXD project
           title: Project
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -2143,19 +2009,6 @@ paths:
   /integrations/iso-uploads:
     post:
       operationId: post_integrations_iso_uploads
-      parameters:
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       requestBody:
         content:
           application/json:
@@ -2190,18 +2043,6 @@ paths:
         schema:
           title: Session Id
           type: string
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -2228,18 +2069,6 @@ paths:
         required: true
         schema:
           title: Session Id
-          type: string
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
           type: string
       responses:
         '200':
@@ -2268,18 +2097,6 @@ paths:
         schema:
           title: Session Id
           type: string
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -2307,18 +2124,6 @@ paths:
         required: true
         schema:
           title: Session Id
-          type: string
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
           type: string
       responses:
         '200':
@@ -2367,18 +2172,6 @@ paths:
           description: The LXD project the operation belongs to
           title: Project
           type: string
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -2411,18 +2204,6 @@ paths:
           - type: 'null'
           description: Narrow to one cluster
           title: Cluster Id
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -2446,19 +2227,6 @@ paths:
       description: Called by OrcaHub after provisioning to automatically create tenant access policies
         and assignments. Auto-creates org, members, and cluster mapping if they do not exist.
       operationId: post_integrations_provision_tenant_access
-      parameters:
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       requestBody:
         content:
           application/json:
@@ -2489,19 +2257,6 @@ paths:
       description: Execute an LXD operation through Orcastra proxy. Requires valid API key with appropriate
         permissions.
       operationId: post_integrations_proxy
-      parameters:
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       requestBody:
         content:
           application/json:
@@ -2532,19 +2287,6 @@ paths:
       description: Execute a raw HTTP request through Orcastra to LXD API. More flexible than the operation-based
         proxy.
       operationId: post_integrations_raw_proxy
-      parameters:
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       requestBody:
         content:
           application/json:
@@ -2577,19 +2319,6 @@ paths:
         is the country name and its coordinates are a representative point inside the country, not the
         site.'
       operationId: get_integrations_regions
-      parameters:
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:
@@ -2614,19 +2343,6 @@ paths:
         policy (its rules + assignments go with it via CASCADE), or only specific users'' assignments.
         Idempotent: an already-absent org/policy is a success.'
       operationId: post_integrations_revoke_tenant_access
-      parameters:
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       requestBody:
         content:
           application/json:
@@ -2656,19 +2372,6 @@ paths:
     post:
       description: Get synchronized data from Orcastra. Requires valid API key.
       operationId: post_integrations_sync
-      parameters:
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
       requestBody:
         content:
           application/json:
@@ -2725,19 +2428,6 @@ paths:
     get:
       description: What this key is and what it may do, authenticated by the usual headers.
       operationId: get_integrations_whoami
-      parameters:
-      - in: header
-        name: X-API-Key-ID
-        required: true
-        schema:
-          title: X-Api-Key-Id
-          type: string
-      - in: header
-        name: X-API-Key-Secret
-        required: true
-        schema:
-          title: X-Api-Key-Secret
-          type: string
       responses:
         '200':
           content:

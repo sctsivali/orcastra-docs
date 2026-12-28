@@ -73,7 +73,7 @@ def run(ctx) -> None:
     else:
         compose.pull(r, DIR, T.COMPOSE_PROJECT, compose_file=FILES, what="pull CMP images")
     compose.up(r, DIR, T.COMPOSE_PROJECT, compose_file=FILES, recreate=changed)
-    # Fluent Bit has no container healthcheck from CMP 1.0.3 (distroless image): running is enough,
+    # Fluent Bit has no container healthcheck from CMP 1.1.0 (distroless image): running is enough,
     # and healthy still counts for an older release compose that has one.
     compose.wait_healthy(r, DIR, T.COMPOSE_PROJECT, SERVICES + ["autoheal"], timeout=900,
                          compose_file=FILES, running_only=["autoheal", "fluent-bit"])

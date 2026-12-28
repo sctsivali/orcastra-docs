@@ -168,6 +168,7 @@ nav:
       - Operational Events: operations/operational-events.md
       - Releases: operations/releases.md
       - Running on Incus: operations/incus.md
+      - Members & Cluster Access: operations/members-and-access.md
       - Integration Keys & Ownership: operations/integration-keys.md
       - Console Links for Billing Integrations: operations/console-links.md
       - App Credentials for Billing Integrations: operations/instance-credentials.md

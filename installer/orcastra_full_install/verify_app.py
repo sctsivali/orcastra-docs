@@ -148,7 +148,7 @@ def from_containers(ctx, check: Check) -> None:
         check=False, timeout=60)
     check(f"frontend -> issuer discovery through {path}", res.ok and res.out.strip() == ctx.issuer,
           (res.out or res.err).strip()[-160:])
-    # From the backend: the Fluent Bit release image is distroless from CMP 1.0.3 (no curl), and
+    # From the backend: the Fluent Bit release image is distroless from CMP 1.1.0 (no curl), and
     # the backend is what reads these counters for Host Health anyway.
     res = ctx.remote("cmp").run(
         f"docker exec {BACKEND} python -c \"import urllib.request;"

@@ -542,7 +542,7 @@ class KeepRunningRelease(unittest.TestCase):
         self.assertIn("uninstall", W2._frozen_remediation(["IP_CMP"]))
 
     def test_latest_is_the_stable_release(self):
-        self.assertEqual(T.CMP_LATEST, "1.0.2")
+        self.assertEqual(T.CMP_LATEST, "1.1.0")
         self.assertNotIn("-RC", T.CMP_LATEST)
 
 
@@ -583,9 +583,9 @@ class VaultTls(unittest.TestCase):
     def test_the_gate_follows_the_cmp_release(self):
         from orcastra_full_install import topology as T
         self.assertFalse(T.cmp_trusts_vault_tls("1.0.2"))
-        self.assertFalse(T.cmp_trusts_vault_tls("1.0.3-RC1"))
-        self.assertTrue(T.cmp_trusts_vault_tls("1.0.3"))
+        self.assertFalse(T.cmp_trusts_vault_tls("1.1.0-RC1"))
         self.assertTrue(T.cmp_trusts_vault_tls("1.1.0"))
+        self.assertTrue(T.cmp_trusts_vault_tls("1.1.1"))
         self.assertEqual(T.cmp_trusts_vault_tls("latest"), T.cmp_trusts_vault_tls(T.CMP_LATEST))
 
     def test_the_listener_matches_the_gate(self):
@@ -601,7 +601,7 @@ class VaultTls(unittest.TestCase):
 
     def test_the_cmp_env_follows_the_gate(self):
         from _fakes import FakeCtx
-        for version, scheme, cacert in (("1.0.2", "http", ""), ("1.0.3", "https", "/app/config/vault-ca.pem")):
+        for version, scheme, cacert in (("1.0.2", "http", ""), ("1.1.0", "https", "/app/config/vault-ca.pem")):
             ctx = FakeCtx(values={"CMP_VERSION": version})
             ctx.sizes = {"cmp": {"cpu": 2, "mem": 4}}
             ctx.issuer = "http://192.0.2.10:9000/application/o/orcastra-dashboard/"
@@ -670,10 +670,10 @@ class PinDrift(unittest.TestCase):
         from orcastra_full_install import drift
         pins = {k: T.PINS[k] for k, _ in drift.OWNERS}
         self.assertEqual(drift.reopen(self._ctx(pins=pins, vault_tls=False, version="1.0.2")), [])
-        ctx = self._ctx(pins=pins, vault_tls=False, version="1.0.3")
+        ctx = self._ctx(pins=pins, vault_tls=False, version="1.1.0")
         self.assertEqual(drift.reopen(ctx), [("vault", "http", "https")])
         self.assertEqual(ctx.state.phases["vault"], "pending")
-        self.assertEqual(drift.reopen(self._ctx(pins=pins, vault_tls=True, version="1.0.3")), [])
+        self.assertEqual(drift.reopen(self._ctx(pins=pins, vault_tls=True, version="1.1.0")), [])
 
     def test_a_dry_run_reports_and_changes_nothing(self):
         from orcastra_full_install import drift
