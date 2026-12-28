@@ -9,7 +9,7 @@ _AUTH_SIGNS = ("401 unauthorized", "pull access denied", "requested access to th
 
 
 def image_refs(ctx):
-    tag = ctx.cfg.get("image_tag", "1.0.0")
+    tag = ctx.cfg.get("image_tag", "1.1.0")
     backend = ctx.flags.image_backend or f"svlct/orcastra-dashboard-mini:backend-{tag}"
     frontend = ctx.flags.image_frontend or f"svlct/orcastra-dashboard-mini:frontend-{tag}"
     return backend, frontend

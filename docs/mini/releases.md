@@ -4,6 +4,45 @@ Orcastra Mini releases, newest first. Each release names the Orcastra CMP releas
 The release notice in the dashboard reads the same list from
 [`mini-manifest.json`](../releases/mini-manifest.json).
 
+## 1.1.0 {#1-1-0}
+
+Released @MINI_DATE@. A security release, built on CMP 1.1.0. Images
+`svlct/orcastra-dashboard-mini:backend-1.1.0` and `svlct/orcastra-dashboard-mini:frontend-1.1.0`;
+installer `installer-v1.1.0`.
+
+Upgrade from 1.0.0 with one command: see [Upgrading](upgrading.md).
+
+### Security {#security-1-1-0}
+
+- Revoking or deleting an operator, giving it a lower role, or taking it out of an organization also ends
+  the API keys, cluster certificates and access that needed what it lost. Before, those went on working.
+  Reactivating the operator does not bring them back.
+- Whoever issues a sign-in certificate receives its private key. Removing an operator lists the certificates
+  it issued for others and ends them, unless you turn that off.
+- The [Security section of CMP 1.1.0](../operations/releases.md#1-1-0) applies, except the part about identity
+  provider accounts, which Mini does not use.
+
+### New {#new-1-1-0}
+
+- **Operators** has sections for organizations, access policies and access requests. An operator who registers
+  a cluster that is already registered can ask for **View Only** or **Full Access**, and the people who run it answer there.
+- [Console links](../operations/console-links.md), [app credentials](../operations/instance-credentials.md) and
+  [image export](../operations/image-export.md) for integrations.
+- `PUBLIC_CONSOLE_URL` gives console links [an address of their own](configuration.md#an-address-for-console-links),
+  where a customer's browser is not asked for a certificate.
+- **Settings > Account** shows your sign-ins and recent activity.
+
+### Fixed {#fixed-1-1-0}
+
+- `recover-admin` issues a certificate again. In 1.0.0 every run was refused.
+- Over an SSH tunnel, a signed-out page stays on `https://localhost:<port>`.
+- A Mini that starts while Vault is sealed reconnects its clusters after the unseal, without a restart.
+
+### Known limit {#known-limit-1-1-0}
+
+- Certificates issued by operators who were revoked before the upgrade are not ended by it. Check them under
+  **Operators** and revoke the ones nobody should hold.
+
 ## 1.0.0 {#1-0-0}
 
 Released 2026-11-20. Built on CMP 1.0.2. Images `svlct/orcastra-dashboard-mini:backend-1.0.0` and
@@ -54,8 +93,8 @@ database, the deployment files and the data volumes first, and restores them if 
 - Over an SSH tunnel (`--tunnel`, `https://localhost:<port>`), a signed-out page, such as a deep
   link or the page after a session expires, is sent to plain `http://localhost:<port>`, which
   nginx answers with 400. Open `https://localhost:<port>/auth/signin` and choose **Sign In with
-  Certificate**. Access by the host's address or name is not affected. A later Mini release fixes
-  this.
+  Certificate**. Access by the host's address or name is not affected. Fixed in
+  [1.1.0](#1-1-0).
 
 ### Installer 1.0.1 {#installer-1-0-1}
 

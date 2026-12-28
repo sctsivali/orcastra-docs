@@ -4,12 +4,12 @@
 one machine, and operators sign in with TLS client certificates instead of an external
 identity provider.**
 
-**Current release: Mini 1.0.0 (CMP 1.0.2).** The dashboard footer shows the same line.
+**Current release: Mini 1.1.0 (CMP 1.1.0).** The dashboard footer shows the same line.
 
 ---
 
 Orcastra Mini is the same product as full Orcastra CMP, packaged for sites that
-cannot run a four-VM topology. Every CMP 1.0.2 feature is present (3-tier RBAC, instance
+cannot run a four-VM topology. Every CMP 1.1.0 feature is present (3-tier RBAC, instance
 lifecycle, console and terminal, monitoring, Migration Center, integration keys, add-ons and
 MCP) except the ones that need an identity provider or a marketplace federation:
 **Settings > User Groups** (roles are set on the Operators page) and organizations, owner keys
@@ -85,6 +85,12 @@ Mini is CMP plus one edition package. The backend runs it because the Compose fi
 
 ---
 
+## What 1.1.0 adds
+
+Mini 1.1.0 is built on CMP 1.1.0. An operator's API keys and cluster certificates end with its access, the
+**Operators** page answers access requests, and console links can have an address where no certificate is asked for.
+[Releases](releases.md#1-1-0) has the full list.
+
 ## What changed since 1.0.0-RC1
 
 Mini 1.0.0 is built on CMP 1.0.2, so it carries every CMP change since the release candidate.
@@ -154,7 +160,7 @@ The full deployment is documented under [Getting Started](../getting-started/ind
 
 | Resource | Location |
 |---|---|
-| Container images | `svlct/orcastra-dashboard-mini` (tags `backend-1.0.0`, `frontend-1.0.0`) |
-| Release | Mini 1.0.0, built on CMP 1.0.2 |
-| Installer | `installer-v1.0.1`, which installs Mini 1.0.0 (see [Automated Install](automated-install.md)) |
+| Container images | `svlct/orcastra-dashboard-mini` (tags `backend-1.1.0`, `frontend-1.1.0`) |
+| Release | Mini 1.1.0, built on CMP 1.1.0 |
+| Installer | `installer-v1.1.0`, which installs Mini 1.1.0 (see [Automated Install](automated-install.md)) |
 | Deployment | The [Automated Install](automated-install.md), or pull the images and run the Compose file from the [Quick Start](quick-start.md) |

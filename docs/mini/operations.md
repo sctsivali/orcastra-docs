@@ -240,13 +240,13 @@ component-prefixed tags:
 
 | Tag | Component |
 |---|---|
-| `backend-1.0.0` | FastAPI backend |
-| `frontend-1.0.0` | Next.js frontend |
+| `backend-1.1.0` | FastAPI backend |
+| `frontend-1.1.0` | Next.js frontend |
 | `backend-rc`, `frontend-rc` | Always the latest release candidate |
 
 ```bash
-docker pull svlct/orcastra-dashboard-mini:backend-1.0.0
-docker pull svlct/orcastra-dashboard-mini:frontend-1.0.0
+docker pull svlct/orcastra-dashboard-mini:backend-1.1.0
+docker pull svlct/orcastra-dashboard-mini:frontend-1.1.0
 ```
 
 The Compose file also runs `postgres:17.12-alpine`, `redis:8.12.2-alpine`, `hashicorp/vault:2.2.2`,

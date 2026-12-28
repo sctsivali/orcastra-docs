@@ -22,7 +22,7 @@ used.
 |---|---|---|
 | `CONTAINER_PREFIX` | `orcastra-mini` | The prefix of every container name (`orcastra-mini-backend`, ...). The installer and upgrades use it as the Compose project name too. |
 | `COMPOSE_PROJECT_NAME` | `orcastra-mini` | The Compose project name, which names the volumes (`<project>_postgres-data`, `<project>_vault-data`, `<project>_redis-data`). Keep it equal to `CONTAINER_PREFIX`; an upgrade from RC1 adds it with that value. |
-| `APP_VERSION` | `1.0.0` | The release to run: the Compose file pulls `backend-<APP_VERSION>` and `frontend-<APP_VERSION>`. Change releases with the installer's [`--upgrade`](upgrading.md), which also backs up and migrates. |
+| `APP_VERSION` | `1.1.0` | The release to run: the Compose file pulls `backend-<APP_VERSION>` and `frontend-<APP_VERSION>`. Change releases with the installer's [`--upgrade`](upgrading.md), which also backs up and migrates. |
 | `HTTPS_PORT` | `6969` | The single public HTTPS port published by nginx. |
 | `HTTPS_BIND` | `0.0.0.0` | The host address nginx listens on. `0.0.0.0` is every interface; `127.0.0.1` keeps the dashboard reachable only from the host itself (for example over an SSH tunnel), and a specific interface address limits it to that network. |
 | `UPLOADS_DIR` | `/var/orcastra/uploads` | Host directory for image and ISO uploads, mounted into the backend at `/app/uploads`. The backend runs as uid `1000`, so the directory must belong to uid `1000` (the installer sets this, together with the `config/` directory; see [Operations](operations.md#directories-the-backend-writes)). |

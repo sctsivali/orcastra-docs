@@ -20,7 +20,7 @@ VALUE_DEFAULTS = {
     "install_dir": DEFAULT_INSTALL_DIR,
     "https_port": 6969,
     "container_prefix": "orcastra-mini",
-    "version_tag": "1.0.0",
+    "version_tag": "1.1.0",
     "client_cert_ttl_days": 365,
     "jwt_ttl_seconds": 900,
     "ca_ttl_hours": 87600,
@@ -53,7 +53,7 @@ def build_parser():
     g.add_argument("--quiet", action="store_true")
     g.add_argument("--dry-run", action="store_true",
                    help="render files + print the plan; run nothing mutating")
-    g.add_argument("--version-tag", default=None, help="image tag (e.g. 1.0.0)")
+    g.add_argument("--version-tag", default=None, help="image tag (e.g. 1.1.0)")
 
     n = p.add_argument_group("host / network")
     n.add_argument("--host", default=None, help="DNS name or IP to reach the dashboard")

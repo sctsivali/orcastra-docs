@@ -28,10 +28,10 @@ class TemplateParity(unittest.TestCase):
         self.assertIn("svlct/orcastra-dashboard-mini}:backend-${APP_VERSION:-2.0.0}", c)
         self.assertIn("svlct/orcastra-dashboard-mini}:frontend-${APP_VERSION:-2.0.0}", c)
         # the APP_VERSION environment default handed to the backend is not an image line
-        self.assertIn("- APP_VERSION=${APP_VERSION:-1.0.0}", c)
+        self.assertIn("- APP_VERSION=${APP_VERSION:-1.1.0}", c)
 
     def test_explicit_images_replace_the_image_lines(self):
-        c = T.render_compose("1.0.0", "registry.example/mini:be-x", "registry.example/mini:fe-x")
+        c = T.render_compose("1.1.0", "registry.example/mini:be-x", "registry.example/mini:fe-x")
         self.assertIn("    image: registry.example/mini:be-x", c)
         self.assertIn("    image: registry.example/mini:fe-x", c)
         self.assertNotIn("orcastra-dashboard-mini}:backend-", c)

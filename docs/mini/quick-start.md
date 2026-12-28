@@ -1,6 +1,6 @@
 # Quick Start
 
-This guide deploys Orcastra Mini 1.0.0 on a single host by pulling the published container
+This guide deploys Orcastra Mini 1.1.0 on a single host by pulling the published container
 images. No source build is required. The [Automated Install](automated-install.md) runs the same
 steps with one command. Commands assume a host reachable at
 `https://your-host.example.com:6969`.
@@ -127,14 +127,14 @@ services:
 
   backend:
     logging: *default-logging
-    image: ${MINI_IMAGE_REPO:-svlct/orcastra-dashboard-mini}:backend-${APP_VERSION:-1.0.0}
+    image: ${MINI_IMAGE_REPO:-svlct/orcastra-dashboard-mini}:backend-${APP_VERSION:-1.1.0}
     container_name: ${CONTAINER_PREFIX:-orcastra-mini}-backend
     restart: always
     # No published port: only nginx and the frontend reach the backend.
     env_file: [.env]
     environment:
       - ORCASTRA_EDITION=mini
-      - APP_VERSION=${APP_VERSION:-1.0.0}
+      - APP_VERSION=${APP_VERSION:-1.1.0}
       - RUN_MIGRATIONS=${RUN_MIGRATIONS:-true}
       - DATABASE_URL=${DATABASE_URL}
       - AUTH_ENABLED=true
@@ -196,7 +196,7 @@ services:
 
   frontend:
     logging: *default-logging
-    image: ${MINI_IMAGE_REPO:-svlct/orcastra-dashboard-mini}:frontend-${APP_VERSION:-1.0.0}
+    image: ${MINI_IMAGE_REPO:-svlct/orcastra-dashboard-mini}:frontend-${APP_VERSION:-1.1.0}
     container_name: ${CONTAINER_PREFIX:-orcastra-mini}-frontend
     restart: always
     # No published port: only nginx reaches the frontend.
@@ -729,7 +729,7 @@ CONTAINER_PREFIX=orcastra-mini
 # The Compose project name. Keep it equal to CONTAINER_PREFIX: plain `docker compose` commands,
 # the installer and upgrades then all reach the same containers and volumes.
 COMPOSE_PROJECT_NAME=orcastra-mini
-APP_VERSION=1.0.0
+APP_VERSION=1.1.0
 HTTPS_PORT=6969
 # The address nginx listens on; 0.0.0.0 is every interface.
 HTTPS_BIND=0.0.0.0

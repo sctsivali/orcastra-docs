@@ -171,7 +171,7 @@ Useful options:
 | `--vault-host-port` | The loopback port Vault is published on (default `8200`); pass a free one when the host already runs its own Vault |
 | `--uploads-dir` | Host directory for image and ISO uploads (default `/var/orcastra/uploads`) |
 | `--admin-cn`, `--admin-email` | Common name of the first Administrator's certificate (default `admin`) and, with `--quick`, its email |
-| `--version-tag` | The release to install (default `1.0.0`) |
+| `--version-tag` | The release to install (default `1.1.0`) |
 | `--no-pull` | Use images already loaded on the host (see [Air-gapped hosts](#air-gapped-hosts)) |
 | `--image-backend` / `--image-frontend` | Run images from a mirror instead of `svlct/orcastra-dashboard-mini` |
 | `--server-cert` / `--server-key` | Use your own TLS certificate instead of self-signed |
@@ -184,7 +184,7 @@ Useful options:
 
 With `--no-pull` the installer uses images already on the host instead of pulling them. Load
 every image the Compose file runs with `docker load -i <file>` first:
-`svlct/orcastra-dashboard-mini:backend-1.0.0`, `svlct/orcastra-dashboard-mini:frontend-1.0.0`,
+`svlct/orcastra-dashboard-mini:backend-1.1.0`, `svlct/orcastra-dashboard-mini:frontend-1.1.0`,
 `postgres:17.12-alpine`, `redis:8.12.2-alpine`, `hashicorp/vault:2.2.2`, `nginx:1.30.9-alpine` and
 `willfarrell/autoheal:1.2.0`. The installer stops early if the backend or frontend image is
 missing.

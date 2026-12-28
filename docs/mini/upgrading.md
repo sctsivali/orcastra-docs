@@ -1,6 +1,6 @@
 # Upgrading
 
-**One installer command moves an Orcastra Mini 1.0.0-RC1 deployment to 1.0.0: it backs up,
+**One installer command moves an Orcastra Mini 1.0.0 or 1.0.0-RC1 deployment to 1.1.0: it backs up,
 migrates, verifies, and rolls back on its own if anything fails.**
 
 ---
@@ -9,18 +9,31 @@ The upgrade runs on the Mini host as root, against the deployment the installer 
 `/opt/orcastra-mini` (pass `--install-dir` for another directory). It needs that directory's
 `.env` and `docker-compose.yml`.
 
+## From 1.0.0 to 1.1.0
+
+Everything below applies, except the parts about operator emails: a 1.0.0 deployment already has them, so the
+upgrade does not ask. Read these first:
+
+- **Access that is still open ends later, not now.** The upgrade ends nothing by itself. From 1.1.0 on, revoking or
+  deleting an operator also ends the API keys and cluster certificates it made. Operators revoked before the
+  upgrade keep what they left behind; check it under **Operators** and on each cluster.
+- **An integration that counts on 422 for a missing API key gets 401.**
+- **Changes made by hand to `docker-compose.yml` or `config/nginx/` are replaced.** The backup keeps the old files.
+- **Going back restores the backup.** What was written after the upgrade is lost, as described under
+  [Rolling back](#rolling-back).
+
 ## Before you start
 
 - **Disk space.** The filesystem that holds the install directory needs free space of at least
   2.2 times the combined size of the `postgres-data`, `vault-data` and `redis-data` volumes, plus
   3 GiB. The upgrade checks this first and stops if there is not enough.
 - **The database must be running.** The upgrade reads it before it changes anything.
-- **Decide each operator's email.** 1.0.0 identifies every operator by an email address, and the
+- **Decide each operator's email (from RC1 only).** Since 1.0.0, Mini identifies every operator by an email address, and the
   address cannot be changed afterwards. See [Operator emails](#operator-emails).
 - **Have the Vault unseal keys at hand** (guided mode). The restart seals Vault, and the installer
   can unseal it again for you; see [Vault after the restart](#vault-after-the-restart).
-- **Plan a short outage.** The stack stops when the backup starts and comes back on 1.0.0 (or on
-  RC1 after a rollback). The installer warns that the dashboard is down for a few minutes.
+- **Plan a short outage.** The stack stops when the backup starts and comes back on 1.1.0 (or on
+  the earlier release after a rollback). The installer warns that the dashboard is down for a few minutes.
 - **Hosts without registry access** load the images first; see
   [Air-gapped hosts](#air-gapped-hosts).
 
@@ -30,7 +43,7 @@ The upgrade runs on the Mini host as root, against the deployment the installer 
 curl -fsSL https://raw.githubusercontent.com/sctsivali/orcastra-docs/main/installer/get.sh | bash -s -- --upgrade
 ```
 
-The installer upgrades to the Mini release it installs (1.0.0); `--version-tag` names another one. A target
+The installer upgrades to the Mini release it installs (1.1.0); `--version-tag` names another one. A target
 older than the running release is refused: use `--rollback` to go back.
 
 Useful options with `--upgrade`:
@@ -59,8 +72,8 @@ The upgrade prints eight steps:
 4. **Merge settings.** `.env` keeps every existing line and value. The upgrade sets
    `APP_VERSION` to the target, replaces `LOCAL_JWT_SECRET` or `AUTH_PROXY_SECRET` with a new
    random value if either is missing or shorter than 32 characters, and appends each key of the
-   1.0.0 template that the file lacks, with its template value (keys whose template value is a
-   placeholder are skipped), under a `# Added by the upgrade to 1.0.0` comment. From an RC1
+   1.1.0 template that the file lacks, with its template value (keys whose template value is a
+   placeholder are skipped), under a `# Added by the upgrade to 1.1.0` comment. From an RC1
    `.env` written by the installer or the Quick Start this adds `HTTPS_BIND`, `UPLOADS_DIR`,
    `CERT_SELF_RENEW_ENABLED`, `VAULT_PKI_ROLE` and `AUDIT_DB_RETENTION_DAYS`.
    Chosen emails are written to `config/mini-email-map.json` (mode `600`, owned by uid `1000`,
@@ -76,8 +89,8 @@ The upgrade prints eight steps:
    or node display names there. The files inside `config/` keep their owner; nginx's private key
    stays root's.
 6. **Images.** `docker compose pull`, or nothing with `--no-pull`.
-7. **Start and migrate.** `docker compose up -d --remove-orphans`. The backend recognises the
-   RC1 database and brings it under schema migrations, applies the CMP migrations since RC1 and
+7. **Start and migrate.** `docker compose up -d --remove-orphans`. The backend recognises an
+   RC1 database and brings it under schema migrations, applies the CMP migrations since that release and
    the Mini ones (operator emails, several certificates per operator, the audit-log retention
    marker), and becomes healthy. The step fails at once if the backend refuses the database or
    its settings or keeps exiting, and otherwise waits up to 20 minutes. Restarting the stack
@@ -87,7 +100,7 @@ The upgrade prints eight steps:
    to verify (rows written by RC1 verify together with rows written after the upgrade), and the
    HTTPS port to answer the sign-in status request.
 
-On success it prints the backup name and the command to return to RC1. The applied email map is
+On success it prints the backup name and the command to return to the earlier release. The applied email map is
 moved into the backup directory as `mini-email-map.applied.json`.
 
 ## Vault after the restart
@@ -168,8 +181,8 @@ A Partner keeps issuing Tenant certificates for those organizations and managing
 With `--no-pull` the upgrade uses the images already on the host. Load them first with
 `docker load -i <file>`:
 
-- `svlct/orcastra-dashboard-mini:backend-1.0.0`
-- `svlct/orcastra-dashboard-mini:frontend-1.0.0`
+- `svlct/orcastra-dashboard-mini:backend-1.1.0`
+- `svlct/orcastra-dashboard-mini:frontend-1.1.0`
 - `willfarrell/autoheal:1.2.0` (new in 1.0.0; RC1 did not run it)
 
 The Compose file pins `postgres:17.12-alpine`, `redis:8.12.2-alpine`, `hashicorp/vault:2.2.2` and
@@ -196,11 +209,11 @@ previous release is running again with the data it had, and keeps the backup. Th
 left between two releases. Vault is unsealed again as described above; RC1 cannot unseal from
 the dashboard, so the installer prints only the host command.
 
-**By hand.** To return to RC1 after a successful upgrade:
+**By hand.** To return to the earlier release after a successful upgrade:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/sctsivali/orcastra-docs/main/installer/get.sh | bash -s -- \
-  --rollback 20261120T101500Z-1.0.0-RC1-to-1.0.0
+  --rollback 20261230T101500Z-1.0.0-to-1.1.0
 ```
 
 `--rollback` accepts only backups taken by `--upgrade`, and with no name uses the newest one. It
@@ -212,7 +225,7 @@ as in an automatic rollback. A `--backup` backup is restored by hand instead (se
 ## Backups
 
 Each upgrade writes `/opt/orcastra-mini/backups/<UTC timestamp>-<from>-to-<to>/`, for example
-`20261120T101500Z-1.0.0-RC1-to-1.0.0/`, mode `700`:
+`20261230T101500Z-1.0.0-to-1.1.0/`, mode `700`:
 
 | File | Contents |
 |---|---|
@@ -225,7 +238,7 @@ Each upgrade writes `/opt/orcastra-mini/backups/<UTC timestamp>-<from>-to-<to>/`
 The backup holds `.env` and Vault's data, so protect it like the Vault unseal keys. Nothing
 removes old backups; delete them when you no longer need to roll back.
 
-## After the upgrade
+## After an upgrade from RC1
 
 - **Every operator signs in again with their existing certificate.** Certificates carry over;
   RC1 session tokens are not accepted, because 1.0.0 sessions are bound to the certificate.
