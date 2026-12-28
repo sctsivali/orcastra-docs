@@ -53,6 +53,9 @@ organizations they run):
 - **Revoke** and **Reactivate**, **Delete** and **Restore** an operator.
 - Change a role (Administrators only).
 
+Revoking, deleting or lowering an operator also ends the API keys, cluster certificates and access
+they made: [what ends with an operator's access](certificate-auth.md#what-ends-with-an-operators-access).
+
 Changes take effect on the operator's next request. See
 [Certificate Authentication](certificate-auth.md#the-operators-page) for each action, the
 last-administrator guard and renewal.

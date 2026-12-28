@@ -80,7 +80,7 @@ works on any host.
 | Variable | Default | Purpose |
 |---|---|---|
 | `AUDIT_DB_ENABLED` | `true` | Writes the hash-chained audit log to PostgreSQL and enables **Administration > Audit Log**. Must stay `true`: sign-ins and operator changes are recorded before they take effect, so the backend refuses to start with `false`. |
-| `AUDIT_DB_RETENTION_DAYS` | `0` | `0` keeps every row. A positive number removes rows older than that many days, once a day, and records where the chain was cut so verification still covers the rows that remain (1 to 36500). |
+| `AUDIT_DB_RETENTION_DAYS` | `0` | `0` keeps every row. A positive number removes rows older than that many days, once a day, and records where the chain was cut so verification still covers the rows that remain (1 to 36500). It also names who issued each sign-in certificate, which [Revoke](certificate-auth.md#what-ends-with-an-operators-access) uses, so keep rows for longer than `CLIENT_CERT_TTL_DAYS`. |
 
 ## Optional settings
 

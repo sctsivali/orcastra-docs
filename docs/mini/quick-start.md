@@ -764,7 +764,8 @@ NEXTAUTH_URL=https://your-host.example.com:6969
 NEXT_PUBLIC_API_URL=https://your-host.example.com:6969
 CORS_ORIGINS=https://your-host.example.com:6969
 
-# Audit log (0 keeps every row)
+# Audit log (0 keeps every row). It also names who issued each certificate, which Revoke needs:
+# keep rows for longer than CLIENT_CERT_TTL_DAYS.
 AUDIT_DB_ENABLED=true
 AUDIT_DB_RETENTION_DAYS=0
 EOF

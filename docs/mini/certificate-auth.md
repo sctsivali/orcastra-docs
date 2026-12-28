@@ -99,6 +99,14 @@ Administrators see every operator. Partners see the Tenants of the organizations
 Expanding a row lists the operator's certificates: fingerprint, status (**Active**, **Revoked**
 or **Replaced by a renewal**), expiry, last use, and the certificate a renewal replaced.
 
+The page has three more sections:
+
+| Section | What it is for |
+|---|---|
+| **Organizations** | Create an organization, add and remove members, choose who runs it, and see its clusters |
+| **Access Policies** | What each Tenant may see and do on a cluster |
+| **Access Requests** | Operators who ask for a cluster you manage. Answer with **View Only** or **Full Access**, or decline |
+
 ### Issuing a certificate
 
 **Issue Certificate** creates an operator and their first certificate:
@@ -131,12 +139,35 @@ in read-only mode.
 | Action | Available for | Effect |
 |---|---|---|
 | **Issue Another Certificate** | Active operators | Issues an additional certificate (a new device, a lost one replaced). The other certificates keep working. |
-| **Make Administrator / Partner / Tenant** | Active operators, Administrators only | Changes the role. Every session of the operator ends on the next request. A promotion (Tenant to Partner or Administrator, Partner to Administrator) also revokes every certificate the operator holds, because whoever issued them holds their keys too: issue a new certificate after the change and hand it to the operator. A demotion keeps the certificates; the operator signs in again with the lower role. |
-| **Revoke** | Active operators | Every session ends on the next request and open terminals close within a minute. The certificates are kept as they are. |
-| **Reactivate** | Revoked operators | The operator can sign in again with any certificate that is still active. Old sessions do not come back. A Partner cannot reactivate an operator an Administrator revoked. |
-| **Delete** | Operators not deleted | A tombstone: every certificate is revoked, every session ends, and the email stays reserved so nobody else inherits the operator's access. You cannot delete yourself. |
+| **Make Administrator / Partner / Tenant** | Active operators, Administrators only | Changes the role. Every session of the operator ends on the next request. A promotion (Tenant to Partner or Administrator, Partner to Administrator) also revokes every certificate the operator holds, because whoever issued them holds their keys too: issue a new certificate after the change and hand it to the operator. A demotion keeps the certificates; the operator signs in again with the lower role, and [what they made ends](#what-ends-with-an-operators-access). |
+| **Revoke** | Active operators | Every session ends on the next request and open terminals close within a minute. The operator's own sign-in certificates are kept for a later **Reactivate**. [What they made ends](#what-ends-with-an-operators-access). |
+| **Reactivate** | Revoked operators | The operator can sign in again with any certificate that is still active. Old sessions, API keys and cluster certificates do not come back. A Partner cannot reactivate an operator an Administrator revoked. |
+| **Delete** | Operators not deleted | A tombstone: every certificate is revoked, every session ends, and the email stays reserved so nobody else inherits the operator's access. [What they made ends](#what-ends-with-an-operators-access). You cannot delete yourself. |
 | **Restore** | Deleted operators | The operator is active again with their memberships. The old certificates stay revoked: issue a new one. A Partner cannot restore an operator an Administrator deleted. |
 | **Revoke Certificate** (in the expanded row) | Active certificates | Sessions signed in with that certificate end on the next request. The operator's other certificates keep working. |
+
+### What ends with an operator's access
+
+Revoking, deleting or lowering an operator, or taking them out of an organization, also ends what
+they could no longer make:
+
+- **API keys** and **cluster certificates** (My Keys). A key loses the clusters its maker lost, and is
+  revoked when none is left. The certificate is removed from the server. This usually takes a few
+  seconds. When a cluster does not answer, the page names it until the certificate is gone.
+- **View Only** access and open **access requests**, when the operator is no longer a Partner.
+- **Add-ons** they both published and installed.
+
+None of it comes back when you reactivate the operator or give the role back.
+
+**Sign-in certificates they issued to others.** Whoever issues a certificate receives its key, so
+they could still sign in as that operator. The dialog names the operators this concerns and ends
+those certificates with the change. Clear the choice to leave them active; the audit log records how
+many stayed. Each of these operators then needs a new certificate.
+
+- The certificate you are signed in with is never ended. If the same person issued it, issue yourself
+  another one, sign in with it, and revoke the old one.
+- A Partner cannot end the certificate of an operator another organization manages. The dialog says
+  so, and an Administrator can revoke it.
 
 ### Last-administrator guard
 
@@ -144,7 +175,8 @@ The Operators page refuses (`409`) a change that would leave no Administrator wh
 (an active Administrator with an active, unexpired certificate):
 
 - revoking, demoting or deleting the last such Administrator;
-- revoking the last usable certificate of the only such Administrator.
+- revoking the last usable certificate of the only such Administrator, also together with the
+  certificates a removed operator issued.
 
 Issue a second Administrator certificate early. Host Health advises it while only one
 Administrator can sign in.
@@ -162,6 +194,9 @@ Partner role. On the Operators page a Partner:
 - sees and manages only Tenants that belong to organizations it runs (issue another certificate,
   revoke certificates, revoke, reactivate, delete, restore), except that it cannot undo a revoke
   or delete an Administrator made;
+- adds and removes the Tenants it manages in the organizations it runs, and answers requests for
+  the clusters of those organizations. Only an Administrator, or whoever created the organization,
+  takes out another Partner;
 - cannot change a role, and cannot see or touch Partners, Administrators, or Tenants of other
   organizations.
 
