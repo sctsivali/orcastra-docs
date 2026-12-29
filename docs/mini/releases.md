@@ -19,7 +19,7 @@ Upgrade from 1.0.0 with one command: see [Upgrading](upgrading.md).
   Reactivating the operator does not bring them back.
 - Whoever issues a sign-in certificate receives its private key. Removing an operator lists the certificates
   it issued for others and ends them, unless you turn that off.
-- The [Security section of CMP 1.1.0](../operations/releases.md#1-1-0) applies, except the part about identity
+- The Security section of the [CMP 1.1.0 release notes](https://github.com/sctsivali/orcastra-cmp/releases/tag/v1.1.0) applies, except the part about identity
   provider accounts, which Mini does not use.
 
 ### New {#new-1-1-0}
