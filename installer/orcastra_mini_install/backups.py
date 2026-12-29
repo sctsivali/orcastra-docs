@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tarfile
 import time
 from typing import List, Optional
@@ -19,7 +20,7 @@ from orcastra_core.errors import InstallError
 from . import templates
 
 VOLUMES = ("postgres-data", "vault-data", "redis-data")
-# An image every Mini install already has, used to read and write volumes.
+# Reads and writes the volumes when the deployment's own database image cannot be told.
 TOOL_IMAGE = "postgres:17-alpine"
 FILES = (".env", "docker-compose.yml", "config", "install-state.json")
 MANIFEST = "manifest.json"
@@ -44,6 +45,18 @@ def env_value(ctx, key: str, default: Optional[str] = None) -> Optional[str]:
     except OSError:
         return default
     return default if value in (None, "") else value
+
+
+def tool_image(ctx, *preferred: Optional[str]) -> str:
+    """The image that reads and writes the volumes: one this host already has, so a backup or a rollback
+    never waits for a registry while the stack is down."""
+    try:
+        with open(ctx.compose_path, encoding="utf-8") as fh:
+            installed = re.findall(r"^\s+image:\s*(\S*postgres:\S+)", fh.read(), re.M)
+    except OSError:
+        installed = []
+    choices = [image for image in (*preferred, *installed, TOOL_IMAGE) if image]
+    return next((i for i in choices if ctx.proc.run(["docker", "image", "inspect", i], timeout=60).ok), choices[0])
 
 
 def volume_name(ctx, short: str) -> str:
@@ -122,13 +135,14 @@ def _volume_exists(ctx, volume: str) -> bool:
 def snapshot_volumes(ctx, dest: str) -> List[str]:
     """Archive each data volume while the stack is stopped. Returns the volumes archived."""
     done = []
+    image = tool_image(ctx)
     for short in VOLUMES:
         volume = volume_name(ctx, short)
         if not _volume_exists(ctx, volume):
             continue
         res = ctx.proc.run(["docker", "run", "--rm", "--network", "none",
                             "-v", f"{volume}:/v:ro", "-v", f"{dest}:/b",
-                            "--entrypoint", "tar", TOOL_IMAGE, "-C", "/v", "-cf", f"/b/{short}.tar", "."],
+                            "--entrypoint", "tar", image, "-C", "/v", "-cf", f"/b/{short}.tar", "."],
                            mutating=True, timeout=3600)
         if not res.ok:
             raise InstallError(f"the {volume} volume could not be archived", remediation=res.combined.strip()[-400:])
@@ -138,6 +152,9 @@ def snapshot_volumes(ctx, dest: str) -> List[str]:
 
 
 def restore_volumes(ctx, src: str) -> None:
+    # The image the backup was taken with comes first: after a failed pull the new one is not here.
+    known = read_manifest(src).get("tool_image") if os.path.isfile(os.path.join(src, MANIFEST)) else None
+    image = tool_image(ctx, known)
     for short in VOLUMES:
         archive = os.path.join(src, f"{short}.tar")
         if not os.path.isfile(archive):
@@ -146,7 +163,7 @@ def restore_volumes(ctx, src: str) -> None:
         ctx.proc.run(["docker", "volume", "create", volume], mutating=True)
         res = ctx.proc.run(["docker", "run", "--rm", "--network", "none",
                             "-v", f"{volume}:/v", "-v", f"{src}:/b:ro",
-                            "--entrypoint", "sh", TOOL_IMAGE, "-c",
+                            "--entrypoint", "sh", image, "-c",
                             f"find /v -mindepth 1 -delete && tar -C /v -xpf /b/{short}.tar"],
                            mutating=True, timeout=3600)
         if not res.ok:
@@ -167,12 +184,13 @@ def read_manifest(src: str) -> dict:
 
 def volumes_size_bytes(ctx) -> int:
     total = 0
+    image = tool_image(ctx)
     for short in VOLUMES:
         volume = volume_name(ctx, short)
         if not _volume_exists(ctx, volume):
             continue
         res = ctx.proc.run(["docker", "run", "--rm", "--network", "none", "-v", f"{volume}:/v:ro",
-                            "--entrypoint", "du", TOOL_IMAGE, "-sk", "/v"], timeout=600)
+                            "--entrypoint", "du", image, "-sk", "/v"], timeout=600)
         if res.ok and res.out.split():
             total += int(res.out.split()[0]) * 1024
     return total

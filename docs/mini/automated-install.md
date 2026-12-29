@@ -205,7 +205,7 @@ The same installer maintains an existing deployment:
 | `--upgrade` | Upgrade to the installer's release (or `--version-tag`), with a backup and automatic rollback on failure. See [Upgrading](upgrading.md). |
 | `--email-map FILE` | With `--upgrade` from 1.0.0-RC1: JSON of certificate fingerprint to email for existing operators |
 | `--backup` | Dump the database and save the deployment files, without stopping the stack. Restored by hand with `pg_restore` |
-| `--rollback [BACKUP]` | Restore a backup taken by `--upgrade` (default: the newest) and start the release it came from |
+| `--rollback [BACKUP]` | Restore a backup taken by `--upgrade` (default: the newest of another release) and start the release it came from |
 
 Backups are written under `<install-dir>/backups/`. See [Operations](operations.md#backups) for
 what each kind contains and how `--rollback` restores it.

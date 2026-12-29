@@ -216,10 +216,11 @@ curl -fsSL https://raw.githubusercontent.com/sctsivali/orcastra-docs/main/instal
   --rollback 20261230T101500Z-1.0.0-to-1.1.0
 ```
 
-`--rollback` accepts only backups taken by `--upgrade`, and with no name uses the newest one. It
-asks for confirmation (`--assume-yes` skips it) because everything changed since the backup,
-including operators, audit rows and clusters, is replaced by the backup. Vault is unsealed again
-as in an automatic rollback. A `--backup` backup is restored by hand instead (see
+`--rollback` accepts only backups taken by `--upgrade`. With no name it uses the newest one of
+another release than the running one, and lists the newer backups it passed over. It asks for
+confirmation (`--assume-yes` skips it) because everything changed since the backup, including
+operators, audit rows and clusters, is replaced by the backup. Vault is unsealed again as in an
+automatic rollback. A `--backup` backup is restored by hand instead (see
 [Operations](operations.md#restoring-a-backup)).
 
 ## Backups

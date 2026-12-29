@@ -347,8 +347,16 @@ def run_upgrade(ctx) -> int:
     stop = ctx.proc.run(ctx.compose_argv("stop"), mutating=True, timeout=300)
     if not stop.ok:
         raise InstallError("the stack could not be stopped for the backup", remediation=stop.combined.strip()[-400:])
-    archived = backups.snapshot_volumes(ctx, dest)
-    backups.write_manifest(dest, from_version=current, to_version=target, project=ctx.project, volumes=archived)
+    try:
+        archived = backups.snapshot_volumes(ctx, dest)
+    except Exception:
+        # Nothing was changed yet, so the release that was running goes on.
+        ctx.log.warn("The backup failed. Starting the stack again ...")
+        _start_vault_first(ctx, vault_was_unsealed, ui_unseal=True)
+        ctx.proc.run(ctx.compose_argv("up", "-d"), mutating=True, timeout=900)
+        raise
+    backups.write_manifest(dest, from_version=current, to_version=target, project=ctx.project, volumes=archived,
+                           tool_image=backups.tool_image(ctx))
     ctx.log.ok(f"Backup in {dest}")
 
     try:
@@ -456,7 +464,14 @@ def run_rollback(ctx, which: str) -> int:
         raise InstallError(f"no upgrade backup under {backups.backups_root(ctx)}",
                            remediation="A --backup holds a database dump only: restore it with pg_restore.")
     if which in (None, "", "latest"):
-        src = found[-1]
+        # An upgrade that was run again left newer backups of the running release itself; going back
+        # means the newest one of another release.
+        running = backups.env_value(ctx, "APP_VERSION", "")
+        others = [p for p in found if backups.read_manifest(p).get("from_version") != running]
+        src = others[-1] if others else found[-1]
+        newer = [os.path.basename(p) for p in found[found.index(src) + 1:]]
+        if newer:
+            ctx.log.info(f"Newer backups of {running} itself, restored only by name: {', '.join(newer)}.")
     else:
         matches = [p for p in found if os.path.basename(p) == which]
         if not matches:
