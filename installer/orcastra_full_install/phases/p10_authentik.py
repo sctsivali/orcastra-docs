@@ -6,6 +6,7 @@ signing key, the application with the exact slug the issuer depends on, and a
 least-privilege role-sync service account for the CMP backend."""
 from __future__ import annotations
 
+import re
 from typing import List, Optional, Tuple
 
 from orcastra_core.errors import InstallError
@@ -20,6 +21,9 @@ from ..secrets import alnum
 TITLE = "Authentik: deploy and configure SSO"
 
 DIR = f"{T.REMOTE_DIR}/authentik"
+# important: .env names a step's tag before that version has started, so a step under way is recorded
+# here. Without it a run that stopped half way resumes one series too late and skips its migrations.
+STEP_MARK = "authentik_step"
 
 
 def _env(ctx, tag: str) -> str:
@@ -71,21 +75,35 @@ def upgrade_steps(current: Optional[str], target: str) -> List[str]:
     return steps + [target]
 
 
-def _running_tag(r) -> Optional[str]:
+def _running_tag(ctx, r) -> Optional[str]:
+    """The version the database is at: the tag in .env, unless the step to that tag never came up."""
     out = r.run(f"sed -n 's/^AUTHENTIK_TAG=//p' {DIR}/.env 2>/dev/null", check=False).out.strip()
-    return out.splitlines()[-1].strip() if out else None
+    tag = out.splitlines()[-1].strip() if out else None
+    step = ctx.state.artifact(STEP_MARK) or {}
+    return step["from"] if tag and step.get("to") == tag else tag
 
 
 def _backup(r, current: str, target: str) -> str:
-    """A database dump before the first step, kept beside the deployment (0600)."""
+    """A database dump before the first step, kept beside the deployment (0600).
+
+    A run that stopped half way may have left the database down, so it is started first."""
     path = f"{DIR}/backups/authentik-{current}-before-{target}-$(date -u +%Y%m%dT%H%M%SZ).sql.gz"
     out = r.run(
-        f"install -d -m 0700 {DIR}/backups && umask 077 && "
+        f"install -d -m 0700 {DIR}/backups && umask 077 && f={path} && "
+        f"({compose._cd(DIR, 'authentik')} up -d --wait postgresql) && "
         f"{compose._cd(DIR, 'authentik')} exec -T postgresql "
-        "sh -c 'pg_dump -U \"$POSTGRES_USER\" \"$POSTGRES_DB\"' | gzip > " + path + " && "
-        f"ls -1t {DIR}/backups/authentik-{current}-before-{target}-*.sql.gz | head -1",
+        "sh -c 'pg_dump -U \"$POSTGRES_USER\" \"$POSTGRES_DB\"' | gzip > \"$f.part\" && mv \"$f.part\" \"$f\" && "
+        "echo \"$f\"",
         what="back up the authentik database", timeout=1800)
-    return out.out.strip()
+    return (out.out.strip().splitlines() or [path])[-1]
+
+
+def _images(tags: List[str]) -> List[str]:
+    """Every image the steps run: the database's from the compose file, authentik's at each tag."""
+    named = re.findall(r"^\s+image: (\S+)", bundled.text("authentik/compose.yml"), re.M)
+    fixed = [i for i in named if "$" not in i]
+    server = next(i for i in named if "${AUTHENTIK_TAG" in i).split(":${", 1)[0]
+    return list(dict.fromkeys(fixed)) + [f"{server}:{tag}" for tag in tags]
 
 
 def _move_media_to_data(r) -> None:
@@ -97,7 +115,7 @@ def _move_media_to_data(r) -> None:
           what="move authentik media under ./data", timeout=600)
 
 
-def _run_tag(ctx, r, tag: str) -> bool:
+def _run_tag(ctx, r, tag: str, *, pull: bool = True) -> bool:
     files = ((f"{DIR}/docker-compose.yml", bundled.text("authentik/compose.yml"), "0644"),
              (f"{DIR}/.env", _env(ctx, tag), "0600"))
     for path, body, mode in files:
@@ -105,7 +123,8 @@ def _run_tag(ctx, r, tag: str) -> bool:
             r.write(path, body, mode=mode)
     digest = compose.config_hash(body for _, body, _ in files)
     changed = compose.needs_recreate(ctx, "authentik", digest)
-    compose.pull(r, DIR, "authentik", what=f"pull authentik {tag}")
+    if pull:
+        compose.pull(r, DIR, "authentik", what=f"pull authentik {tag}")
     compose.up(r, DIR, "authentik", recreate=changed)
     compose.wait_healthy(r, DIR, "authentik", ["postgresql", "server", "worker"], timeout=1800)
     probe = Client(f"http://{ctx.ip('authentik')}:9000", timeout=10)
@@ -124,17 +143,25 @@ def _deploy(ctx) -> None:
     r.run(f"install -d -m 0755 {DIR} && install -d -o 1000 -g 1000 -m 0755 "
           f"{DIR}/data {DIR}/certs {DIR}/custom-templates", what="authentik dirs")
     target = T.PINS["authentik"]
-    current = _running_tag(r)
+    current = _running_tag(ctx, r)
     steps = upgrade_steps(current, target)
-    if current and steps != [current]:
+    stepping = bool(current) and steps != [current]
+    if stepping:
         ctx.log.info(f"authentik {current} -> {target} in {len(steps)} step(s): {', '.join(steps)}")
+        # Every image first, and no pull after it: a registry that refuses now leaves the running
+        # authentik as it is, and one that refuses later cannot stop a step half way.
+        compose.pull_images(r, _images(steps), what="pull the authentik images")
         dump = _backup(r, current, target)
         ctx.log.ok(f"authentik database backed up to {dump}")
     changed = False
     for n, tag in enumerate(steps, 1):
+        if current and current != tag:
+            ctx.state.set_artifact(STEP_MARK, {"from": current, "to": tag})
         if _series(tag) >= T.AUTHENTIK_DATA_SINCE:
             _move_media_to_data(r)
-        changed = _run_tag(ctx, r, tag) or changed
+        changed = _run_tag(ctx, r, tag, pull=not stepping) or changed
+        ctx.state.drop_artifact(STEP_MARK)
+        current = tag
         if len(steps) > 1:
             ctx.log.ok(f"authentik {tag} is up (step {n} of {len(steps)})")
     ctx.log.ok(f"Authentik {target} is up" + (" (containers recreated for new config)" if changed else ""))
