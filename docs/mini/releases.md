@@ -37,6 +37,8 @@ Upgrade from 1.0.0 with one command: see [Upgrading](upgrading.md).
 - `recover-admin` issues a certificate again. In 1.0.0 every run was refused.
 - Over an SSH tunnel, a signed-out page stays on `https://localhost:<port>`.
 - A Mini that starts while Vault is sealed reconnects its clusters after the unseal, without a restart.
+- `--rollback` with no backup name returns to the release before the running one, also after the upgrade
+  was run twice. A backup or rollback needs no registry, and a backup that fails starts the stack again.
 
 ### Known limit {#known-limit-1-1-0}
 
