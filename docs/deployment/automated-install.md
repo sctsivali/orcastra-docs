@@ -411,9 +411,12 @@ watchdog on the host, so day-2 commands always match the installer that last ran
 A newer installer also upgrades the components it pins. The run names each one it reopens
 (Vault, Authentik, OpenSearch, Fluent Bit on orca-vault) with the release it finds and the
 release it installs, and `--dry-run` lists them without changing anything. Vault gets a raft
-snapshot in `/var/lib/orcastra/backups` before its package changes; Authentik steps through every
-release series in between, with a database dump before each step. A deployment from an installer
-that did not record its releases has all four reopened once. The CMP release is not among them:
+snapshot in `/var/lib/orcastra/backups` before its package changes. Authentik steps through every
+release series in between: the installer pulls the images of all steps first, so a refused pull
+leaves the running Authentik as it is, then dumps the database once into
+`/opt/orcastra/authentik/backups` on `orca-authentik`. A step that did not come up is run again by
+the next run. A deployment from an installer that did not record its releases has all four
+reopened once. The CMP release is not among them:
 upgrade it with the upgrade guide inside orca-cmp, and the next run of the installer turns on TLS
 for Vault once that release can verify it.
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shlex
 import time
 from typing import Dict, Iterable, List, Optional
 
@@ -35,19 +36,28 @@ def _cd(directory: str, project: str, env_file: str = ".env") -> str:
     return f"cd {directory} && docker compose -p {project} --env-file {env_file}"
 
 
-def pull(remote, directory: str, project: str, *, compose_file: str = "", what: str = "") -> None:
-    f = f" -f {compose_file}" if compose_file else ""
-    script = (f"for i in 1 2 3 4 5 6; do {_cd(directory, project)}{f} pull -q && exit 0; "
-              "sleep $((i * 10)); done; exit 1")
+def _pull(remote, command: str, what: str) -> None:
+    script = f"for i in 1 2 3 4 5 6; do {command} && exit 0; sleep $((i * 10)); done; exit 1"
     res = remote.run(script, check=False, timeout=3600, what=what)
     if not res.ok:
         tail = (res.err or res.out)[-600:]
         hint = ""
-        if "toomanyrequests" in tail or "rate limit" in tail.lower():
-            hint = ("Docker Hub's anonymous pull limit was hit. Wait a few hours, or run "
+        # Docker prints "toomanyrequests" for a tag and "429 Too Many Requests" for a digest.
+        if any(w in tail.lower() for w in ("toomanyrequests", "too many requests", "rate limit")):
+            hint = ("Docker Hub's anonymous pull limit was hit. Wait an hour, or run "
                     "`docker login` inside the instance, then re-run the installer.")
         raise DockerError(f"Image pull failed on {remote.name}: {tail}",
                           remediation=hint or "Check DNS and outbound HTTPS from the instance, then re-run.")
+
+
+def pull(remote, directory: str, project: str, *, compose_file: str = "", what: str = "") -> None:
+    f = f" -f {compose_file}" if compose_file else ""
+    _pull(remote, f"{_cd(directory, project)}{f} pull -q", what)
+
+
+def pull_images(remote, images: Iterable[str], *, what: str = "") -> None:
+    """Pull images by name, for a caller that must have them before it stops anything."""
+    _pull(remote, " && ".join(f"docker pull -q {shlex.quote(i)}" for i in images), what)
 
 
 def up(remote, directory: str, project: str, *, compose_file: str = "", services: str = "",
