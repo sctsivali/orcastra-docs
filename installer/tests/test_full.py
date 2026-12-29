@@ -18,8 +18,8 @@ sys.path.insert(0, INSTALLER)
 sys.path.insert(0, os.path.join(INSTALLER, "tools"))
 
 import check_full_assets  # noqa: E402
-from orcastra_core.errors import ConfigError, InstallError  # noqa: E402
-from orcastra_full_install import (authentik_api, cloudinit, cmp_render, config as C,  # noqa: E402
+from orcastra_core.errors import ConfigError, DockerError, InstallError  # noqa: E402
+from orcastra_full_install import (authentik_api, cloudinit, cmp_render, compose, config as C,  # noqa: E402
                                    _blocks, bundled, firewall, os_render, pki, secrets,
                                    topology as T, wizard_lib as W)
 from orcastra_full_install.cli import build_parser  # noqa: E402
@@ -758,3 +758,29 @@ class AuthentikDatabaseLog(unittest.TestCase):
         block = text.split("\n  postgresql:\n", 1)[1].split("\n  server:\n", 1)[0]
         # At the default verbosity DETAIL repeats the failing key or row: user emails.
         self.assertRegex(block, r"command:\n    - postgres\n    - -c\n    - log_error_verbosity=terse\n")
+
+
+class PullLimit(unittest.TestCase):
+    """A pull Docker Hub refuses for its limit says so, in either wording Docker prints."""
+
+    def remediation(self, err):
+        class Refused:
+            name = "orca-authentik"
+
+            def run(self, *_a, **_kw):
+                return _RemoteAnswer(err, ok=False)
+
+        with self.assertRaises(DockerError) as caught:
+            compose.pull(Refused(), "/opt/orcastra/authentik", "authentik")
+        return caught.exception.remediation
+
+    def test_both_wordings_name_the_limit(self):
+        by_tag = "toomanyrequests: You have reached your unauthenticated pull rate limit."
+        by_digest = ("unexpected status from HEAD request to https://registry-1.docker.io/v2/library/postgres/"
+                     "manifests/sha256:38fc: 429 Too Many Requests")
+        for err in (by_tag, by_digest):
+            with self.subTest(err=err):
+                self.assertIn("anonymous pull limit", self.remediation(err))
+
+    def test_another_failure_keeps_the_network_hint(self):
+        self.assertIn("Check DNS", self.remediation("dial tcp: lookup registry-1.docker.io: no such host"))

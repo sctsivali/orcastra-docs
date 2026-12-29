@@ -43,8 +43,9 @@ def pull(remote, directory: str, project: str, *, compose_file: str = "", what: 
     if not res.ok:
         tail = (res.err or res.out)[-600:]
         hint = ""
-        if "toomanyrequests" in tail or "rate limit" in tail.lower():
-            hint = ("Docker Hub's anonymous pull limit was hit. Wait a few hours, or run "
+        # Docker prints "toomanyrequests" for a tag and "429 Too Many Requests" for a digest.
+        if any(w in tail.lower() for w in ("toomanyrequests", "too many requests", "rate limit")):
+            hint = ("Docker Hub's anonymous pull limit was hit. Wait an hour, or run "
                     "`docker login` inside the instance, then re-run the installer.")
         raise DockerError(f"Image pull failed on {remote.name}: {tail}",
                           remediation=hint or "Check DNS and outbound HTTPS from the instance, then re-run.")
