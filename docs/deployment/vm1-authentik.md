@@ -104,6 +104,7 @@ docker compose up -d
     |---|---|
     | Name | `Orcastra Dashboard Provider` |
     | Authorization flow | `default-provider-authorization-implicit-consent` |
+    | Invalidation flow | `default-provider-invalidation-flow`, or `default-invalidation-flow` to end the Authentik session as well |
     | Client type | `Confidential` |
     | Client ID | *(auto-generated - copy and save)* |
     | Client Secret | *(auto-generated - copy and save)* |
@@ -124,6 +125,9 @@ docker compose up -d
     - **Include claims in id_token:** :material-toggle-switch: **Enabled** (required for groups to appear in token)
 
 8. Click **Finish**
+
+!!! info "What Sign out ends"
+    With `default-provider-invalidation-flow`, **Sign out** ends the dashboard session and leaves the Authentik session open. Opening the dashboard again in the same browser can then sign in without a password. Choose `default-invalidation-flow` when people share computers. It also signs them out of every other application that uses this Authentik.
 
 !!! danger "Save These Values"
     - **Client ID** → used as `AUTHENTIK_CLIENT_ID` on VM 4
