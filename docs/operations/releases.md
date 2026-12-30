@@ -21,7 +21,8 @@ on every page, which cannot be dismissed until it runs the security release or a
 
 | Release | Published | State | |
 |---------|-----------|-------|---|
-| [1.0.2](#1-0-2) | 2026-11-16 | Latest |  |
+| [1.1.0](#1-1-0) | 2026-12-30 | Latest | Security release |
+| [1.0.2](#1-0-2) | 2026-11-16 | Supported |  |
 | [1.0.1](#1-0-1) | 2026-11-15 | Supported |  |
 | [1.0.0](#1-0-0) | 2026-11-14 | Supported |  |
 | [1.0.0-RC4-hotfix3](#1-0-0-rc4-hotfix3) | 2026-10-09 | Supported |  |
@@ -35,9 +36,20 @@ on every page, which cannot be dismissed until it runs the security release or a
 The digests below are the ones Docker Hub served when each release was published, so pulling by
 digest gets exactly the published image.
 
+### 1.1.0 {#1-1-0}
+
+Published 2026-12-30. State: Latest. Security release. What changed is in the
+[release notes](https://github.com/sctsivali/orcastra-cmp/releases/tag/v1.1.0). The compose file changes and the
+database takes eleven schema steps, so follow [Upgrading to 1.1.0](upgrading.md#upgrading-to-110).
+
+```text
+svlct/orcastra-dashboard:backend-1.1.0@sha256:bca03f30a802832d17fbe7fb5fa6380875aa2162dd2a74762d013f8b0693494d
+svlct/orcastra-dashboard:frontend-1.1.0@sha256:d9163458fde863c886cdc7be49fed461c1507941984ca75682e5aa06a6de152d
+```
+
 ### 1.0.2 {#1-0-2}
 
-Published 2026-11-16. State: Latest.
+Published 2026-11-16. State: Supported.
 
 ```text
 svlct/orcastra-dashboard:backend-1.0.2@sha256:458f15fa3336bbecb3c9a0d3b022f816ab0465f9dd02842029fbef0d6779109e

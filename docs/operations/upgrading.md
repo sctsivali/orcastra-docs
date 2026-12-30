@@ -295,6 +295,10 @@ not read the data 8.12.2 wrote.
    Everything else written since the upgrade stays.
 3. Put the earlier compose file and `.env` back, but keep `redis:8.12.2-alpine` as the Redis image.
 4. Start the stack. End by hand the access of anybody whose removal was still waiting in step 1.
+5. If Vault moved to HTTPS after the upgrade, move it back: 1.0.2 has no setting for a private CA, and without
+   Vault every cluster shows as unavailable. The Full installer makes that move when it is run again on 1.1.0.
+   Run it once more with `--cmp-version 1.0.2` and it returns Vault to plain HTTP. On a manual install, set
+   `tls_disable = 1` in Vault's listener, restart and unseal Vault, then restart the backend.
 
 A later upgrade may skip a second or two of container logs: Fluent Bit 4 moves the read positions but leaves
 the checks Fluent Bit 5 stored beside them.
