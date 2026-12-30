@@ -1,11 +1,27 @@
 {
   "schema_version": 1,
   "product": "orcastra-mini",
-  "generated_at": "2026-11-20T11:00:00Z",
+  "generated_at": "2026-12-30T00:45:42Z",
   "releases": [
     {
-      "version": "1.0.0",
+      "version": "1.1.0",
       "status": "latest",
+      "released": "2026-12-30",
+      "security": true,
+      "notes_url": "https://docs.orcastra.io/en/latest/mini/releases/#1-1-0",
+      "upgrade_url": "https://docs.orcastra.io/en/latest/mini/upgrading/",
+      "images": {
+        "backend": "svlct/orcastra-dashboard-mini:backend-1.1.0",
+        "frontend": "svlct/orcastra-dashboard-mini:frontend-1.1.0"
+      },
+      "digests": {
+        "backend": "sha256:728e78af2063eb44cd8ad21cd833ed5569c502a3a1e159674c158a16d65a5ec7",
+        "frontend": "sha256:1329991d64fec179426a3b1a77d6be6c7332961cb8a5bf7874d9ac0dc0cf0a6d"
+      }
+    },
+    {
+      "version": "1.0.0",
+      "status": "supported",
       "released": "2026-11-20",
       "security": false,
       "notes_url": "https://docs.orcastra.io/en/latest/mini/releases/#1-0-0",

@@ -6,7 +6,7 @@ The release notice in the dashboard reads the same list from
 
 ## 1.1.0 {#1-1-0}
 
-Released @MINI_DATE@. A security release, built on CMP 1.1.0. Images
+Released 2026-12-30. A security release, built on CMP 1.1.0. Images
 `svlct/orcastra-dashboard-mini:backend-1.1.0` and `svlct/orcastra-dashboard-mini:frontend-1.1.0`;
 installer `installer-v1.1.0`.
 
