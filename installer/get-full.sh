@@ -12,12 +12,12 @@
 # ORCASTRA_INSTALLER_PYZ=/path/to/orcastra-full-install.pyz.
 set -euo pipefail
 
-PYZ_URL="${ORCASTRA_INSTALLER_URL:-https://github.com/sctsivali/orcastra-docs/releases/download/installer-full-v1.0.2/orcastra-full-install.pyz}"
+PYZ_URL="${ORCASTRA_INSTALLER_URL:-https://github.com/sctsivali/orcastra-docs/releases/download/installer-full-v1.1.0/orcastra-full-install.pyz}"
 SHA_URL="${ORCASTRA_INSTALLER_SHA_URL:-${PYZ_URL}.sha256}"
 LOCAL_PYZ="${ORCASTRA_INSTALLER_PYZ:-}"   # skip download, use this local zipapp
 # Expected digest of the default PYZ_URL, pinned here so a tampered release asset is caught
 # even when its .sha256 neighbour was replaced too. Empty when PYZ_URL is overridden.
-PINNED_SHA256="4c87d756843fc3192ed1dbaf5cf115146785165bf6bc3838681f6aef6e09fe3e"
+PINNED_SHA256="63657503179787ab6ba907f057c7d2e2acae18846dbbc86fcfd6c49aecc69c10"
 # An overridden download is pinned by ORCASTRA_INSTALLER_SHA256 when given. Without it, it is checked
 # against its .sha256 neighbour, which proves the transfer only: whoever can replace the file can
 # usually replace that neighbour too, so a warning says so.
